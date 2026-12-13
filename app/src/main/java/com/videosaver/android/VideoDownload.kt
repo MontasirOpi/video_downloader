@@ -24,43 +24,97 @@ internal class VideoDownload(private val context: Context) {
 
     suspend fun save(
         url: URL,
+        resolving: suspend () -> Unit,
         update: suspend (Int?) -> Unit,
         saving: suspend () -> Unit,
     ): SavedVideo {
-        val connection = openVideo(url)
+        val social = if (SocialMediaResolver.supports(url)) {
+            resolving()
+            SocialMediaResolver.resolve(context, url)
+        } else {
+            null
+        }
+        val video = File.createTempFile("video-", ".part", context.cacheDir)
+        try {
+            val request = social?.video ?: MediaRequest(url)
+            val (name, format) = fetchVideo(request, video, update)
+            val title = social?.title?.let { "$it.${format.extension}" } ?: name
+            val audio = social?.audio
+            if (audio == null) {
+                saving()
+                checkVideo(video)
+                return publish(video, displayName(title, format.extension), format.mime)
+            }
+            return saveWithAudio(video, audio, title, update, saving)
+        } finally {
+            video.delete()
+        }
+    }
+
+    private suspend fun fetchVideo(
+        request: MediaRequest,
+        destination: File,
+        update: suspend (Int?) -> Unit,
+    ): Pair<String, VideoFormat> {
+        val connection = openVideo(request)
         try {
             val name = URLUtil.guessFileName(
                 connection.url.toExternalForm(),
                 connection.getHeaderField("Content-Disposition"),
                 null,
             )
-            val format = VideoFormat.resolve(connection.contentType, name)
+            val format = VideoFormat.resolve(connection.contentType, name, request.extension)
                 ?: throw DownloadException(R.string.error_direct_link)
-            val file = File.createTempFile("video-", ".part", context.cacheDir)
-            try {
-                connection.inputStream.use { input ->
-                    copyDownload(input, file, connection.contentLengthLong, update)
-                }
-                saving()
-                checkVideo(file)
-                return publish(file, displayName(name, format.extension), format.mime)
-            } finally {
-                file.delete()
+            connection.inputStream.use { input ->
+                copyDownload(input, destination, connection.contentLengthLong, update)
             }
+            return name to format
         } finally {
             connection.disconnect()
         }
     }
 
-    private fun openVideo(start: URL): HttpURLConnection {
-        var url = start
+    private suspend fun saveWithAudio(
+        video: File,
+        audioRequest: MediaRequest,
+        title: String,
+        update: suspend (Int?) -> Unit,
+        saving: suspend () -> Unit,
+    ): SavedVideo {
+        val audio = File.createTempFile("audio-", ".part", context.cacheDir)
+        try {
+            val connection = openVideo(audioRequest)
+            try {
+                connection.inputStream.use { input ->
+                    copyDownload(input, audio, connection.contentLengthLong, update)
+                }
+            } finally {
+                connection.disconnect()
+            }
+            saving()
+            val merged = File.createTempFile("merged-", ".mp4", context.cacheDir)
+            try {
+                Mp4Muxer.combine(video, audio, merged)
+                checkVideo(merged)
+                return publish(merged, displayName(title, "mp4"), "video/mp4")
+            } finally {
+                merged.delete()
+            }
+        } finally {
+            audio.delete()
+        }
+    }
+
+    private fun openVideo(request: MediaRequest): HttpURLConnection {
+        var url = request.url
         repeat(6) {
             val connection = (url.openConnection() as HttpURLConnection).apply {
                 instanceFollowRedirects = false
                 connectTimeout = 15_000
                 readTimeout = 30_000
+                request.headers.forEach { (name, value) -> setRequestProperty(name, value) }
                 setRequestProperty("Accept-Encoding", "identity")
-                setRequestProperty("Accept", "video/*, application/octet-stream;q=0.9, */*;q=0.1")
+                setRequestProperty("Accept", "video/*, audio/*, application/octet-stream;q=0.9, */*;q=0.1")
             }
 
             var retainConnection = false
@@ -183,13 +237,13 @@ internal class VideoDownload(private val context: Context) {
         THREE_GP("3gp", "video/3gpp");
 
         companion object {
-            fun resolve(contentType: String?, name: String): VideoFormat? {
+            fun resolve(contentType: String?, name: String, hint: String?): VideoFormat? {
                 val mime = contentType?.substringBefore(';')?.trim()?.lowercase()
                 entries.firstOrNull { mime == it.mime || mime in it.aliases }?.let { return it }
                 if (!mime.isNullOrBlank() && mime != "application/octet-stream" &&
                     mime != "binary/octet-stream" && mime != "application/download"
                 ) return null
-                val extension = name.substringAfterLast('.', "").lowercase()
+                val extension = (hint ?: name.substringAfterLast('.', "")).lowercase()
                 if (extension == "m4v") return MP4
                 return entries.firstOrNull { it.extension == extension }
             }

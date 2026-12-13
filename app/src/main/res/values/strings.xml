@@ -4,7 +4,8 @@
     <string name="link_label">Video link</string>
     <string name="paste">Paste link</string>
     <string name="download">Download video</string>
-    <string name="source_help">Use a direct video file link. You can also share a link to VideoSaver from another app.</string>
+    <string name="source_help">Share or paste an Instagram Reel, Facebook video, or direct video file link.</string>
+    <string name="resolving">Looking for the video…</string>
     <string name="downloading">Downloading video…</string>
     <string name="progress">Downloading video… %1$d%%</string>
     <string name="saving">Saving to gallery…</string>
@@ -14,7 +15,10 @@
     <string name="error_title">Couldn’t download video</string>
     <string name="error_link">Enter a valid web link beginning with https:// or http://.</string>
     <string name="error_empty_clipboard">There’s no link on your clipboard.</string>
-    <string name="error_direct_link">This link didn’t return a supported video file. Try a direct MP4 or WebM link. Links to posts, including Instagram Reels, need a direct video file URL.</string>
+    <string name="error_direct_link">This link didn’t return a supported video file. Try a direct MP4 or WebM link.</string>
+    <string name="error_social">VideoSaver couldn’t get a playable file from this post. Try opening it while signed out to check whether the video is public.</string>
+    <string name="error_live_video">This video is live. Try the replay after the broadcast ends.</string>
+    <string name="error_merge">The video and audio tracks couldn’t be saved together.</string>
     <string name="error_access">The server restricted access. Try a publicly accessible video file link.</string>
     <string name="error_missing">The video link may have expired or the file may have moved. Try a fresh link.</string>
     <string name="error_redirect">The link couldn’t be redirected. Try the original video file link.</string>

@@ -1,6 +1,7 @@
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
+    id("com.chaquo.python")
 }
 
 android {
@@ -11,8 +12,15 @@ android {
         applicationId = "com.videosaver.android"
         minSdk = 29
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.2.0"
+        ndk {
+            abiFilters += listOf("armeabi-v7a", "arm64-v8a", "x86", "x86_64")
+        }
+    }
+
+    packaging {
+        jniLibs.useLegacyPackaging = true
     }
 
     buildFeatures {
@@ -27,6 +35,17 @@ android {
 
 kotlin {
     compilerOptions.jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+}
+
+chaquopy {
+    defaultConfig {
+        version = "3.11"
+        System.getenv("VIDEOSAVER_BUILD_PYTHON")?.let { buildPython(it) }
+        pip {
+            install("yt-dlp==2026.12.12")
+            install("certifi==2026.11.20")
+        }
+    }
 }
 
 dependencies {

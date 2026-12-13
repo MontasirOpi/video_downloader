@@ -15,6 +15,7 @@ import kotlinx.coroutines.withContext
 
 internal sealed interface DownloadState {
     data object Ready : DownloadState
+    data object Resolving : DownloadState
     data class Downloading(val percent: Int?) : DownloadState
     data object Saving : DownloadState
     data class Complete(val video: SavedVideo) : DownloadState
@@ -27,7 +28,8 @@ internal class DownloadViewModel(application: Application) : AndroidViewModel(ap
     val state: LiveData<DownloadState> = mutableState
 
     private val busy: Boolean
-        get() = mutableState.value is DownloadState.Downloading ||
+        get() = mutableState.value is DownloadState.Resolving ||
+            mutableState.value is DownloadState.Downloading ||
             mutableState.value is DownloadState.Saving
 
     fun linkChanged() {
@@ -51,6 +53,11 @@ internal class DownloadViewModel(application: Application) : AndroidViewModel(ap
             val result = withContext(Dispatchers.IO) {
                 try {
                     val video = downloader.save(url,
+                        resolving = {
+                            withContext(Dispatchers.Main) {
+                                mutableState.value = DownloadState.Resolving
+                            }
+                        },
                         update = { percent ->
                             withContext(Dispatchers.Main) {
                                 mutableState.value = DownloadState.Downloading(percent)

@@ -89,7 +89,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun render(state: DownloadState) = with(binding) {
-        val busy = state is DownloadState.Downloading || state is DownloadState.Saving
+        val busy = state is DownloadState.Resolving || state is DownloadState.Downloading ||
+            state is DownloadState.Saving
         downloadButton.isEnabled = !busy
         statusPanel.isVisible = state != DownloadState.Ready
         statusPanel.backgroundTintList = if (state is DownloadState.Error) {
@@ -105,6 +106,10 @@ class MainActivity : ComponentActivity() {
 
         when (state) {
             DownloadState.Ready -> Unit
+            DownloadState.Resolving -> {
+                statusTitle.setText(R.string.resolving)
+                progress.isIndeterminate = true
+            }
             is DownloadState.Downloading -> {
                 val percent = state.percent
                 statusTitle.text = if (percent == null) getString(R.string.downloading)
