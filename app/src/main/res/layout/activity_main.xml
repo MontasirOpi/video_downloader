@@ -17,62 +17,64 @@
                 <TextView android:id="@+id/page_title" android:layout_width="0dp"
                     android:layout_height="wrap_content" android:layout_weight="1" android:paddingStart="10dp" android:paddingEnd="4dp"
                     android:fontFamily="sans-serif-black" android:letterSpacing="-0.04"
-                    android:textColor="@color/ink" android:textSize="29sp" android:text="@string/app_name"
+                    android:textColor="@color/ink" android:textSize="23sp" android:text="@string/app_name"
                     android:accessibilityHeading="true" />
-                <Button android:id="@+id/pick_file" style="@style/VideoSaverButton"
-                    android:layout_width="wrap_content" android:layout_height="wrap_content"
-                    android:background="@drawable/round_button" android:text="@string/open_file" android:textColor="@color/ink" />
+                <ImageButton android:id="@+id/pick_file" android:layout_width="46dp" android:layout_height="46dp"
+                    android:background="@drawable/secondary_button" android:src="@drawable/ic_folder_open" android:contentDescription="@string/open_file"/>
+                <ImageButton android:id="@+id/settings" android:layout_width="46dp" android:layout_height="46dp"
+                    android:layout_marginStart="8dp" android:background="@drawable/secondary_button"
+                    android:src="@drawable/ic_settings" android:contentDescription="@string/settings"/>
             </LinearLayout>
 
             <LinearLayout android:id="@+id/download_page" android:layout_width="match_parent"
                 android:layout_height="wrap_content" android:orientation="vertical">
 
-                <FrameLayout android:id="@+id/hero_card" android:layout_width="match_parent" android:layout_height="186dp"
-                    android:layout_marginTop="18dp" android:background="@drawable/hero_clip">
-                    <ImageView android:layout_width="match_parent" android:layout_height="match_parent"
-                        android:src="@drawable/hero_landscape" android:scaleType="centerCrop" android:importantForAccessibility="no" />
-                    <View android:layout_width="match_parent" android:layout_height="match_parent"
-                        android:background="@drawable/hero_shade" android:importantForAccessibility="no" />
+                <FrameLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:layout_marginTop="18dp" android:background="@drawable/download_panel">
+                    <ImageView android:layout_width="96dp" android:layout_height="70dp"
+                        android:layout_gravity="end" android:src="@drawable/plane" android:importantForAccessibility="no"/>
                     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-                        android:layout_gravity="bottom" android:orientation="vertical" android:padding="19dp">
+                        android:orientation="vertical" android:padding="18dp">
                         <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
-                            android:fontFamily="sans-serif-black" android:letterSpacing="-0.04" android:textSize="33sp"
-                            android:textColor="#FFFDF8" android:text="@string/hero_title" android:accessibilityHeading="true" />
+                            android:textColor="@color/ink" android:text="@string/hero_title" android:textSize="24sp"
+                            android:letterSpacing="-0.035" android:textStyle="bold" android:accessibilityHeading="true"/>
                         <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
-                            android:textSize="15sp" android:textColor="#F7F2E9" android:text="@string/subtitle" />
+                            android:text="@string/subtitle" android:textColor="@color/muted" android:textSize="13sp"/>
+                        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                            android:layout_marginTop="17dp" android:gravity="center_vertical" android:background="@drawable/round_button">
+                            <EditText android:id="@+id/video_link" android:layout_width="0dp" android:layout_weight="1"
+                                android:layout_height="50dp" android:imeOptions="actionGo|flagNoExtractUi"
+                                android:importantForAutofill="no" android:inputType="textUri" android:singleLine="true"
+                                android:background="@null" android:hint="@string/paste_hint" android:textColorHint="@color/muted"
+                                android:paddingHorizontal="12dp" android:drawableStart="@drawable/ic_link2" android:drawableTint="@color/muted"
+                                android:drawablePadding="8dp" android:textDirection="ltr" android:textSize="14sp" android:textColor="@color/ink"/>
+                            <View android:layout_width="1dp" android:layout_height="22dp" android:background="@color/outline"/>
+                            <Button android:id="@+id/paste_button" style="@style/VideoSaverButton"
+                                android:layout_width="wrap_content" android:layout_height="50dp" android:stateListAnimator="@null"
+                                android:background="?android:attr/selectableItemBackgroundBorderless" android:text="@string/paste"
+                                android:textColor="@color/accent"/>
+                        </LinearLayout>
+                        <TextView android:id="@+id/link_hint" android:layout_width="match_parent" android:layout_height="wrap_content"
+                            android:visibility="gone" android:textColor="@color/error" android:textSize="13sp" android:layout_marginTop="6dp"
+                            android:accessibilityLiveRegion="polite" android:text="@string/error_link"/>
+                        <FrameLayout android:layout_width="match_parent" android:layout_height="50dp" android:layout_marginTop="12dp">
+                            <Button android:id="@+id/download_button" style="@style/VideoSaverButton"
+                                android:layout_width="match_parent" android:layout_height="match_parent" android:stateListAnimator="@null"
+                                android:background="@drawable/primary_button" android:contentDescription="@string/check_link"/>
+                            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="center"
+                                android:textColor="#FFFFFF" android:text="@string/check_link" android:textSize="15sp" android:textStyle="bold"
+                                android:drawableStart="@drawable/ic_download" android:drawableTint="#FFFFFF" android:drawablePadding="8dp"
+                                android:importantForAccessibility="no"/>
+                        </FrameLayout>
                     </LinearLayout>
                 </FrameLayout>
-
-                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-                    android:orientation="vertical" android:layout_marginTop="14dp" android:padding="15dp"
-                    android:background="@drawable/link_card">
-                    <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
-                        android:labelFor="@id/video_link" android:fontFamily="sans-serif-medium"
-                        android:textColor="@color/ink" android:textSize="15sp" android:text="@string/link_label" />
-                    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-                        android:orientation="horizontal" android:gravity="center_vertical" android:layout_marginTop="8dp">
-                        <EditText android:id="@+id/video_link" android:layout_width="0dp"
-                            android:layout_height="53dp" android:layout_weight="1" android:layout_marginEnd="8dp"
-                            android:background="@drawable/link_field" android:imeOptions="actionGo|flagNoExtractUi"
-                            android:importantForAutofill="no" android:inputType="textUri" android:singleLine="true"
-                            android:paddingStart="12dp" android:paddingEnd="12dp" android:textColor="@color/ink"
-                            android:textDirection="ltr" android:textSize="15sp" />
-                        <Button android:id="@+id/paste_button" style="@style/VideoSaverButton"
-                            android:layout_width="wrap_content" android:layout_height="53dp"
-                            android:background="@drawable/secondary_button" android:text="@string/paste"
-                            android:textColor="@color/ink" />
-                    </LinearLayout>
-                    <Button android:id="@+id/download_button" style="@style/VideoSaverButton"
-                        android:layout_width="match_parent" android:layout_height="50dp" android:layout_marginTop="10dp"
-                        android:background="@drawable/primary_button" android:text="@string/check_link" android:textColor="#FFFFFF" />
-                </LinearLayout>
 
                 <LinearLayout android:id="@+id/options_panel" android:layout_width="match_parent"
                     android:layout_height="wrap_content" android:orientation="vertical" android:layout_marginTop="14dp"
                     android:padding="16dp" android:background="@drawable/link_card" android:visibility="gone">
                     <TextView android:id="@+id/media_title" android:layout_width="match_parent"
                         android:layout_height="wrap_content" android:textColor="@color/ink"
-                        android:fontFamily="sans-serif-bold" android:textSize="19sp" android:maxLines="2" android:ellipsize="end" />
+                        android:textStyle="bold" android:textSize="19sp" android:maxLines="2" android:ellipsize="end" />
                     <TextView android:id="@+id/media_source" android:layout_width="match_parent"
                         android:layout_height="wrap_content" android:textColor="@color/muted" android:textSize="13sp" />
                     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
@@ -91,7 +93,7 @@
                         android:textColor="@color/muted" android:textSize="14sp" android:visibility="gone" />
                     <Button android:id="@+id/save_choice" style="@style/VideoSaverButton"
                         android:layout_width="match_parent" android:layout_height="50dp" android:layout_marginTop="10dp"
-                        android:background="@drawable/accent_button" android:textColor="@color/ink" android:text="@string/download_video" />
+                        android:background="@drawable/primary_button" android:textColor="#FFFFFF" android:text="@string/download_video" />
                 </LinearLayout>
 
                 <LinearLayout android:id="@+id/status_panel" android:layout_width="match_parent"
@@ -111,14 +113,37 @@
                         android:background="@drawable/secondary_button" android:textColor="@color/ink" android:text="@string/play_saved" />
                 </LinearLayout>
 
+                <LinearLayout android:id="@+id/resume_section" android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:layout_marginTop="22dp" android:orientation="vertical" android:visibility="gone">
+                    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/continue_watching"
+                        android:textColor="@color/ink" android:textStyle="bold" android:textSize="19sp"/>
+                    <FrameLayout android:id="@+id/hero_card" android:layout_width="match_parent" android:layout_height="166dp"
+                        android:layout_marginTop="12dp" android:background="@drawable/hero_clip">
+                        <ImageView android:id="@+id/hero_image" android:layout_width="match_parent" android:layout_height="match_parent"
+                            android:scaleType="centerCrop" android:importantForAccessibility="no"/>
+                        <View android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/hero_shade"/>
+                        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                            android:layout_gravity="bottom" android:orientation="vertical" android:padding="18dp" android:layout_marginEnd="52dp">
+                            <TextView android:id="@+id/hero_title" android:layout_width="match_parent" android:layout_height="wrap_content"
+                                android:maxLines="1" android:ellipsize="end" android:textColor="#FFFFFF" android:textSize="19sp" android:textStyle="bold"/>
+                            <TextView android:id="@+id/remaining" android:layout_width="match_parent" android:layout_height="wrap_content"
+                                android:textColor="#D6DDF5" android:textSize="13sp"/>
+                        </LinearLayout>
+                        <ImageView android:layout_width="44dp" android:layout_height="44dp" android:layout_gravity="bottom|end"
+                            android:layout_margin="18dp" android:background="@drawable/round_button" android:src="@drawable/ic_play"
+                            android:scaleType="center" android:importantForAccessibility="no"/>
+                        <ProgressBar android:id="@+id/watched" style="@android:style/Widget.Material.ProgressBar.Horizontal"
+                            android:layout_width="match_parent" android:layout_height="5dp" android:layout_gravity="bottom" android:max="1000"/>
+                    </FrameLayout>
+                </LinearLayout>
                 <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
                     android:orientation="horizontal" android:gravity="center_vertical" android:layout_marginTop="17dp">
                     <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
-                        android:text="@string/recently_saved" android:textColor="@color/ink" android:textSize="23sp"
+                        android:text="@string/recently_saved" android:textColor="@color/ink" android:textSize="19sp"
                         android:fontFamily="sans-serif-black" android:letterSpacing="-0.035" android:accessibilityHeading="true" />
                     <Button android:id="@+id/view_library" style="@style/VideoSaverButton"
                         android:layout_width="wrap_content" android:layout_height="wrap_content"
-                        android:background="@drawable/round_button" android:text="@string/view_all" android:textColor="@color/accent" />
+                        android:background="@null" android:stateListAnimator="@null" android:text="@string/view_all" android:textColor="@color/accent" />
                 </LinearLayout>
                 <LinearLayout android:id="@+id/recent_media" android:layout_width="match_parent"
                     android:layout_height="wrap_content" android:orientation="vertical" android:layout_marginTop="5dp" />
@@ -146,11 +171,10 @@
     </ScrollView>
 
     <LinearLayout android:id="@+id/dock" android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:layout_marginStart="20dp" android:layout_marginEnd="20dp" android:layout_marginTop="3dp"
-        android:layout_marginBottom="8dp" android:padding="5dp" android:background="@drawable/dock_bg"
+        android:paddingHorizontal="18dp" android:paddingVertical="10dp" android:background="@color/surface"
         android:elevation="5dp" android:orientation="horizontal">
-        <Button android:id="@+id/tab_download" style="@style/VideoSaverDockButton" android:text="@string/download_tab" />
-        <Button android:id="@+id/tab_library" style="@style/VideoSaverDockButton" android:text="@string/library" />
-        <Button android:id="@+id/tab_player" style="@style/VideoSaverDockButton" android:text="@string/player" />
+        <Button android:id="@+id/tab_download" android:drawableTop="@drawable/ic_house" android:drawableTint="@color/tab_color" style="@style/VideoSaverDockButton" android:text="@string/download_tab" />
+        <Button android:id="@+id/tab_library" android:drawableTop="@drawable/ic_library_big" android:drawableTint="@color/tab_color" style="@style/VideoSaverDockButton" android:text="@string/library" />
+        <Button android:id="@+id/tab_player" android:drawableTop="@drawable/ic_circle_play" android:drawableTint="@color/tab_color" style="@style/VideoSaverDockButton" android:text="@string/player" />
     </LinearLayout>
 </LinearLayout>

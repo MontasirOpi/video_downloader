@@ -1,7 +1,5 @@
 <selector xmlns:android="http://schemas.android.com/apk/res/android">
-    <item android:state_selected="true">
-        <shape><solid android:color="@color/dock_pill" /><corners android:radius="24dp" /></shape>
-    </item>
+    <item android:state_selected="true" android:drawable="@drawable/active_tab"/>
     <item>
         <shape><solid android:color="@android:color/transparent" /><corners android:radius="24dp" /></shape>
     </item>

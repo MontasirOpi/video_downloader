@@ -1,0 +1,64 @@
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/controls" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="@drawable/scrim">
+
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:gravity="center_vertical" android:paddingHorizontal="9dp" android:paddingTop="6dp">
+        <ImageButton android:id="@+id/close_player" style="@style/Control"
+            android:src="@drawable/ic_arrow_left" android:contentDescription="@string/player_close"/>
+        <LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+            android:orientation="vertical" android:paddingHorizontal="6dp">
+            <TextView android:id="@+id/player_title" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:textSize="16sp" android:textColor="#FFFFFF" android:maxLines="1" android:ellipsize="end" android:textStyle="bold"/>
+            <TextView android:id="@+id/player_info" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:textSize="12sp" android:textColor="#DAE2FF"/>
+        </LinearLayout>
+        <ImageButton android:id="@+id/queue" style="@style/Control" android:src="@drawable/ic_list_video" android:contentDescription="@string/queue"/>
+        <ImageButton android:id="@+id/more" style="@style/Control" android:src="@drawable/ic_ellipsis_vertical" android:contentDescription="@string/options"/>
+    </LinearLayout>
+
+    <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:layout_gravity="center" android:layout_marginBottom="22dp" android:gravity="center">
+        <ImageButton android:id="@+id/back_ten" style="@style/Control"
+            android:src="@drawable/ic_rotate_ccw" android:contentDescription="@string/back_ten"/>
+        <ImageButton android:id="@id/exo_play_pause" android:contentDescription="@string/play_pause" style="@style/ExoStyledControls.Button.Center.PlayPause"
+            android:layout_width="72dp" android:layout_height="72dp" android:layout_marginHorizontal="24dp"
+            android:background="@drawable/player_button" android:padding="14dp"/>
+        <ImageButton android:id="@+id/forward_ten" style="@style/Control"
+            android:src="@drawable/ic_rotate_cw" android:contentDescription="@string/forward_ten"/>
+    </LinearLayout>
+
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_gravity="bottom"
+        android:orientation="vertical" android:paddingHorizontal="14dp" android:paddingBottom="4dp">
+        <LinearLayout android:id="@+id/player_tools" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginBottom="12dp" android:gravity="center_vertical">
+            <ImageButton android:id="@+id/player_lock" style="@style/Tool" android:src="@drawable/ic_lock_keyhole_open" android:contentDescription="@string/lock"/>
+            <Space android:layout_width="0dp" android:layout_height="1dp" android:layout_weight="1"/>
+            <Button android:id="@+id/player_speed" style="@style/Tool" android:padding="0dp" android:textSize="13sp"
+                android:textColor="#FFFFFF" android:textAllCaps="false" android:contentDescription="@string/player_speed" android:stateListAnimator="@null"/>
+            <Space android:layout_width="0dp" android:layout_height="1dp" android:layout_weight="1"/>
+            <ImageButton android:id="@+id/player_mute" style="@style/Tool" android:src="@drawable/ic_volume2" android:contentDescription="@string/player_volume"/>
+            <Space android:layout_width="0dp" android:layout_height="1dp" android:layout_weight="1"/>
+            <ImageButton android:id="@+id/player_pip" style="@style/Tool" android:src="@drawable/ic_picture_in_picture2" android:contentDescription="@string/player_pip"/>
+            <Space android:layout_width="0dp" android:layout_height="1dp" android:layout_weight="1"/>
+            <ImageButton android:id="@+id/player_fit" style="@style/Tool" android:src="@drawable/ic_scan" android:contentDescription="@string/player_fill"/>
+        </LinearLayout>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingHorizontal="8dp">
+            <TextView android:id="@id/exo_position" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:textColor="#FFFFFF" android:textSize="12sp"/>
+            <TextView android:id="@id/exo_duration" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="#D6DDF5" android:textSize="12sp"/>
+        </LinearLayout>
+        <androidx.media3.ui.DefaultTimeBar android:id="@id/exo_progress" android:layout_width="match_parent"
+            android:layout_height="30dp" app:played_color="#627AFF" app:scrubber_color="#758AFF" app:unplayed_color="#65FFFFFF"/>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical">
+            <ImageButton android:id="@+id/player_loop" style="@style/Control" android:src="@drawable/ic_repeat" android:contentDescription="@string/player_loop"/>
+            <Space android:layout_width="0dp" android:layout_height="1dp" android:layout_weight="1"/>
+            <ImageButton android:id="@id/exo_prev" android:contentDescription="@string/prev" style="@style/ExoStyledControls.Button.Center.Previous" android:layout_width="42dp" android:layout_height="42dp"/>
+            <ImageButton android:id="@id/exo_next" android:contentDescription="@string/next" style="@style/ExoStyledControls.Button.Center.Next" android:layout_width="42dp" android:layout_height="42dp"/>
+            <Space android:layout_width="0dp" android:layout_height="1dp" android:layout_weight="1"/>
+            <ImageButton android:id="@id/exo_subtitle" android:contentDescription="@string/subtitle_control" style="@style/ExoStyledControls.Button.Bottom.CC"/>
+            <ImageButton android:id="@id/exo_settings" android:contentDescription="@string/settings" style="@style/ExoStyledControls.Button.Bottom.Settings"/>
+            <ImageButton android:id="@id/exo_fullscreen" android:contentDescription="@string/fullscreen" style="@style/ExoStyledControls.Button.Bottom.FullScreen"/>
+        </LinearLayout>
+    </LinearLayout>
+</FrameLayout>

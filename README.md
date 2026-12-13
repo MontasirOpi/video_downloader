@@ -4,17 +4,21 @@ VideoSaver is a Kotlin Android app for saving and playing media. It requires And
 
 ## Download and play
 
-1. Share a link to VideoSaver, or paste it on the Download screen.
-2. Tap **Find download options**. Choose an available video resolution or **Audio only**, then download.
+1. Share a link to VideoSaver, or paste it on the Home screen.
+2. Tap **Download**. Choose an available video resolution or **Audio only**, then download.
 3. Open the file from **Library**. Videos also appear under **Movies / VideoSaver** and audio under **Music / VideoSaver**.
-4. Use **Open file** to play a video or audio file already on your device.
+4. Use the **Open file** folder icon to play a video or audio file already on your device.
 
 The in-app player supports seeking, a library queue, shuffle, repeat, speed, volume, audio and subtitle selection when tracks are present, portrait and fullscreen playback, picture-in-picture for video, and resume position.
+
+Tap the video to hide or reveal the controls. Swipe horizontally to seek, vertically on the left for brightness, or vertically on the right for playback volume. The lock icon disables touch controls until you unlock them. The player menu lets you add SRT or WebVTT subtitles. The Home settings button lets you disable swipe controls or automatic resume.
+
+Icons adapted from [Lucide](https://lucide.dev/) are distributed under the [included license](app/src/main/res/raw/lucide_license.txt).
 
 VideoSaver uses [yt-dlp](https://github.com/yt-dlp/yt-dlp) through [Chaquopy](https://chaquo.com/chaquopy/) to inspect links on the phone. It supports direct files, public Instagram and Facebook links, and other sites when the resolver finds compatible public media. It can fetch compatible public HLS or DASH files and combine supported video and audio tracks. Site rules, sign-in requirements, DRM, live playback, and format availability affect whether a link can be saved. Video quality choices come from the source. A direct file has its original quality.
 
 Try the [flower sample MP4](https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4).
-The download screen uses a [landscape photo from Unsplash](https://images.unsplash.com/photo-1470252649378-9c29740c9fa8).
+Player artwork uses a [landscape photo from Unsplash](https://images.unsplash.com/photo-1470252649378-9c29740c9fa8).
 
 ## Build
 

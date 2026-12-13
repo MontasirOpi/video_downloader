@@ -14,6 +14,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 internal sealed interface DownloadState {
+    data object InvalidLink : DownloadState
     data object Ready : DownloadState
     data object Resolving : DownloadState
     data class Downloading(val percent: Int?) : DownloadState
@@ -49,7 +50,9 @@ internal class DownloadViewModel(application: Application) : AndroidViewModel(ap
     }
 
     fun invalidLink() {
-        if (!busy) mutableState.value = DownloadState.Error(R.string.error_link)
+        if (busy) return
+        mutableSelection.value = null
+        mutableState.value = DownloadState.InvalidLink
     }
 
     fun selectAudio(audio: Boolean) {

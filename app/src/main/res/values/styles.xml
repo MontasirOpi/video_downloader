@@ -1,18 +1,18 @@
 <resources>
-    <color name="surface">#F7F5EF</color>
-    <color name="ink">#202927</color>
-    <color name="muted">#59665F</color>
-    <color name="accent">#26483E</color>
-    <color name="accent_soft">#E5ECE1</color>
-    <color name="outline">#DFE2D9</color>
-    <color name="paper">#FFFDF8</color>
-    <color name="amber">#F3C67A</color>
-    <color name="dock">#202B27</color>
-    <color name="dock_pill">#3A4A43</color>
-    <color name="dock_muted">#D1DDD6</color>
+    <color name="surface">#FFFFFF</color>
+    <color name="ink">#101729</color>
+    <color name="muted">#5E6984</color>
+    <color name="accent">#435AFA</color>
+    <color name="accent_soft">#EEF2FF</color>
+    <color name="outline">#E1E6F2</color>
+    <color name="paper">#FFFFFF</color>
+    <color name="amber">#99ACFF</color>
+    <color name="dock">#101729</color>
+    <color name="dock_pill">#E9EDFF</color>
+    <color name="dock_muted">#64718C</color>
     <color name="error">#922C25</color>
     <color name="error_soft">#FDF0ED</color>
-    <color name="player">#121A19</color>
+    <color name="player">#070916</color>
 
     <style name="Theme.VideoSaver" parent="android:style/Theme.Material.Light.NoActionBar">
         <item name="android:fontFamily">sans-serif</item>
@@ -52,14 +52,28 @@
         <item name="android:minHeight">47dp</item>
         <item name="android:paddingStart">2dp</item>
         <item name="android:paddingEnd">2dp</item>
-        <item name="android:textSize">13sp</item>
+        <item name="android:textSize">12sp</item>
         <item name="android:textColor">@color/dock_muted</item>
         <item name="android:background">@drawable/dock_item</item>
+        <item name="android:drawablePadding">4dp</item>
+        <item name="android:stateListAnimator">@null</item>
     </style>
 
     <style name="VideoSaverChip" parent="VideoSaverButton">
         <item name="android:minHeight">44dp</item>
         <item name="android:background">@drawable/chip</item>
         <item name="android:textColor">@color/ink</item>
+    </style>
+    <style name="Control">
+        <item name="android:layout_width">48dp</item>
+        <item name="android:layout_height">48dp</item>
+        <item name="android:tint">#FFFFFF</item>
+        <item name="android:background">?android:attr/selectableItemBackgroundBorderless</item>
+        <item name="android:scaleType">centerInside</item>
+    </style>
+    <style name="Tool" parent="Control">
+        <item name="android:background">@drawable/player_button</item>
+        <item name="android:layout_width">44dp</item>
+        <item name="android:layout_height">44dp</item>
     </style>
 </resources>

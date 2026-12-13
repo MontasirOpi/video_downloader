@@ -1,0 +1,6 @@
+<inset xmlns:android="http://schemas.android.com/apk/res/android" android:insetLeft="21%" android:insetRight="21%" android:insetBottom="39%">
+    <shape>
+        <solid android:color="@color/dock_pill"/>
+        <corners android:radius="24dp"/>
+    </shape>
+</inset>

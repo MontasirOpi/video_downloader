@@ -13,7 +13,6 @@ import android.view.Gravity
 import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
-import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.PopupMenu
@@ -24,6 +23,8 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.core.content.edit
+import androidx.core.net.toUri
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.isVisible
@@ -40,6 +41,7 @@ import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
     private lateinit var binding: ActivityMainBinding
+    private val prefs by lazy { getSharedPreferences("playback", MODE_PRIVATE) }
     private val model by viewModels<DownloadViewModel>()
     private var library = emptyList<SavedVideo>()
     private var lastComplete: Uri? = null
@@ -83,6 +85,19 @@ class MainActivity : ComponentActivity() {
             WindowInsetsCompat.CONSUMED
         }
 
+        binding.settings.setOnClickListener {
+            val keys = arrayOf("resume", "gestures")
+            android.app.AlertDialog.Builder(this).setTitle(R.string.settings)
+                .setMultiChoiceItems(arrayOf(getString(R.string.resume), getString(R.string.gestures)),
+                    BooleanArray(keys.size) { prefs.getBoolean(keys[it], true) }) { _, index, enabled ->
+                    prefs.edit { putBoolean(keys[index], enabled) }
+                    renderLibrary()
+                }.setNeutralButton(R.string.licenses) { _, _ ->
+                    val license = resources.openRawResource(R.raw.lucide_license).bufferedReader().use { it.readText() }
+                    android.app.AlertDialog.Builder(this).setTitle(R.string.licenses).setMessage(license)
+                        .setPositiveButton(android.R.string.ok, null).show()
+                }.setPositiveButton(android.R.string.ok, null).show()
+        }
         binding.pickFile.setOnClickListener { pickFile() }
         binding.pasteButton.setOnClickListener { pasteLink() }
         binding.downloadButton.setOnClickListener { analyze() }
@@ -219,7 +234,8 @@ class MainActivity : ComponentActivity() {
         downloadButton.isEnabled = !model.busy
         pasteButton.isEnabled = !model.busy
         videoLink.isEnabled = !model.busy
-        statusPanel.isVisible = state != DownloadState.Ready
+        linkHint.isVisible = state == DownloadState.InvalidLink
+        statusPanel.isVisible = state != DownloadState.Ready && !linkHint.isVisible
         statusPanel.backgroundTintList = if (state is DownloadState.Error) ColorStateList.valueOf(getColor(R.color.error_soft))
             else null
         statusTitle.setTextColor(getColor(if (state is DownloadState.Error) R.color.error else R.color.ink))
@@ -230,7 +246,7 @@ class MainActivity : ComponentActivity() {
         openButton.setOnClickListener(null)
 
         when (state) {
-            DownloadState.Ready -> Unit
+            DownloadState.Ready, DownloadState.InvalidLink -> Unit
             DownloadState.Resolving -> statusTitle.setText(R.string.checking_link)
             is DownloadState.Downloading -> {
                 statusTitle.text = state.percent?.let { getString(R.string.progress, it) }
@@ -262,8 +278,8 @@ class MainActivity : ComponentActivity() {
         this.libraryPage.isVisible = showLibrary
         tabDownload.isSelected = !showLibrary
         tabLibrary.isSelected = showLibrary
-        tabDownload.setTextColor(getColor(if (showLibrary) R.color.dock_muted else R.color.amber))
-        tabLibrary.setTextColor(getColor(if (showLibrary) R.color.amber else R.color.dock_muted))
+        tabDownload.setTextColor(getColor(if (showLibrary) R.color.dock_muted else R.color.accent))
+        tabLibrary.setTextColor(getColor(if (showLibrary) R.color.accent else R.color.dock_muted))
         pageTitle.setText(if (showLibrary) R.string.library else R.string.app_name)
         contentScroll.scrollTo(0, 0)
         renderLibrary()
@@ -289,7 +305,27 @@ class MainActivity : ComponentActivity() {
         filterVideo.isSelected = filter == LibraryFilter.VIDEO
         filterAudio.isSelected = filter == LibraryFilter.AUDIO
         if (!this@MainActivity.libraryPage) {
-            renderGrid(recentMedia, library.take(2), R.string.empty_library)
+            val last = prefs.getString("last-uri", null)
+            val position = prefs.getLong("position:$last", 0L)
+            val saved = library.firstOrNull { it.uri.toString() == last }
+            val local = last?.takeIf { it.startsWith("content://") && !it.startsWith("content://media/") && saved == null && position > 0 }
+                ?.let { SavedVideo(it.toUri(), prefs.getString("last-name", null) ?: getString(R.string.player),
+                    prefs.getString("last-mime", null) ?: "video/mp4", prefs.getLong("last-duration", 0)) }
+            val resume = (saved ?: local)?.takeIf {
+                !it.isAudio && position in 1 until it.duration && prefs.getBoolean("resume", true)
+            }
+            resumeSection.isVisible = resume != null
+            if (resume != null) {
+                heroImage.scaleType = ImageView.ScaleType.CENTER
+                heroImage.setImageResource(R.drawable.ic_circle_play)
+                loadThumbnail(resume, heroImage)
+                heroTitle.text = resume.displayName.substringBeforeLast('.')
+                remaining.text = getString(R.string.remaining,
+                    android.text.format.DateUtils.formatElapsedTime((resume.duration - position + 999) / 1000))
+                watched.progress = (1000L * position / resume.duration).toInt()
+                heroCard.setOnClickListener { play(resume, if (saved == null) listOf(resume) else library) }
+            }
+            renderGrid(recentMedia, library.take(3), R.string.empty_library)
             return@with
         }
         val query = librarySearch.text.toString().trim()
@@ -316,63 +352,80 @@ class MainActivity : ComponentActivity() {
             }, LinearLayout.LayoutParams(-1, -2))
             return
         }
-        items.chunked(2).forEach { group ->
-            container.addView(LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                group.forEach { item ->
-                    addView(mediaCard(item, items), LinearLayout.LayoutParams(0, -2, 1f)
-                        .apply { marginEnd = dp(5); marginStart = dp(5) })
-                }
-                if (group.size == 1) addView(View(this@MainActivity), LinearLayout.LayoutParams(0, 1, 1f))
-            }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
+        val queue = if (libraryPage) items else library
+        items.forEach { item ->
+            container.addView(mediaCard(item, queue), LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(13) })
         }
     }
 
     private fun mediaCard(item: SavedVideo, queue: List<SavedVideo>) = LinearLayout(this).apply {
-        orientation = LinearLayout.VERTICAL
-        setBackgroundResource(R.drawable.link_card)
-        clipToOutline = true
+        gravity = Gravity.CENTER_VERTICAL
         isFocusable = true
         contentDescription = getString(R.string.play_media_description, item.displayName)
         setOnClickListener { play(item, queue) }
-        addView(FrameLayout(this@MainActivity).apply {
+        addView(ImageView(this@MainActivity).apply {
             setBackgroundResource(R.drawable.media_tile)
-            val artwork = ImageView(this@MainActivity).apply {
-                scaleType = ImageView.ScaleType.CENTER_CROP
-                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            clipToOutline = true
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            if (item.isAudio) {
+                scaleType = ImageView.ScaleType.CENTER
+                setImageResource(R.drawable.ic_music)
+                setColorFilter(getColor(R.color.accent))
+            } else {
+                scaleType = ImageView.ScaleType.CENTER
+                setImageResource(R.drawable.ic_circle_play)
+                loadThumbnail(item, this)
             }
-            addView(artwork, FrameLayout.LayoutParams(-1, -1))
+        }, LinearLayout.LayoutParams(dp(88), dp(59)))
+        addView(LinearLayout(this@MainActivity).apply {
+            orientation = LinearLayout.VERTICAL
             addView(TextView(this@MainActivity).apply {
-                gravity = Gravity.CENTER
-                text = if (item.isAudio) "♫" else "▶"
-                textSize = 19f
+                text = item.displayName.substringBeforeLast('.')
                 setTextColor(getColor(R.color.ink))
-                setBackgroundResource(R.drawable.round_button)
-                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-            }, FrameLayout.LayoutParams(dp(37), dp(37), Gravity.CENTER))
-            if (!item.isAudio) loadThumbnail(item, artwork)
-        }, LinearLayout.LayoutParams(-1, dp(105)))
-        addView(TextView(this@MainActivity).apply {
-            text = item.displayName.substringBeforeLast('.', item.displayName)
-            setTextColor(getColor(R.color.ink))
-            textSize = 14f
-            setTypeface(typeface, android.graphics.Typeface.BOLD)
-            maxLines = 1
-            ellipsize = TextUtils.TruncateAt.END
-            setPadding(dp(10), dp(8), dp(10), 0)
-        })
-        addView(TextView(this@MainActivity).apply {
-            val type = getString(if (item.isAudio) R.string.audio else R.string.video)
-            text = if (item.duration > 0) getString(R.string.library_type_duration, type,
-                android.text.format.DateUtils.formatElapsedTime(item.duration / 1000)) else type
-            setTextColor(getColor(R.color.muted))
-            textSize = 12f
-            setPadding(dp(10), dp(3), dp(10), dp(9))
-        })
+                textSize = 14f
+                setTypeface(typeface, android.graphics.Typeface.BOLD)
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
+            })
+            addView(TextView(this@MainActivity).apply {
+                val type = getString(if (item.isAudio) R.string.audio else R.string.video)
+                text = if (item.duration > 0) getString(R.string.library_type_duration, type,
+                    android.text.format.DateUtils.formatElapsedTime(item.duration / 1000)) else type
+                setTextColor(getColor(R.color.muted))
+                textSize = 12f
+                setPadding(0, dp(4), 0, 0)
+            })
+        }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(12) })
+        addView(android.widget.ImageButton(this@MainActivity).apply {
+            contentDescription = getString(R.string.options)
+            background = null
+            setImageResource(R.drawable.ic_ellipsis_vertical)
+            setColorFilter(getColor(R.color.muted))
+            setOnClickListener { anchor ->
+                PopupMenu(this@MainActivity, anchor).apply {
+                    menu.add(R.string.play_saved).setOnMenuItemClickListener { play(item, queue); true }
+                    menu.add(R.string.share).setOnMenuItemClickListener {
+                        val send = Intent(Intent.ACTION_SEND).apply {
+                            type = item.mimeType
+                            putExtra(Intent.EXTRA_STREAM, item.uri)
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        }
+                        startActivity(Intent.createChooser(send, getString(R.string.share)))
+                        true
+                    }
+                    show()
+                }
+            }
+        }, LinearLayout.LayoutParams(dp(44), dp(48)))
     }
 
     private fun loadThumbnail(item: SavedVideo, view: ImageView) {
-        thumbnailCache.get(item.uri)?.let { view.setImageBitmap(it); return }
+        view.tag = item.uri
+        thumbnailCache.get(item.uri)?.let {
+            view.scaleType = ImageView.ScaleType.CENTER_CROP
+            view.setImageBitmap(it)
+            return
+        }
         view.doOnAttach {
             lifecycleScope.launch {
                 val bitmap = thumbnailSlots.withPermit {
@@ -382,7 +435,10 @@ class MainActivity : ComponentActivity() {
                     }
                 } ?: return@launch
                 thumbnailCache.put(item.uri, bitmap)
-                view.setImageBitmap(bitmap)
+                if (view.tag == item.uri) {
+                    view.scaleType = ImageView.ScaleType.CENTER_CROP
+                    view.setImageBitmap(bitmap)
+                }
             }
         }
     }
@@ -392,7 +448,6 @@ class MainActivity : ComponentActivity() {
     private fun pickFile() = openDocument.launch(arrayOf("video/*", "audio/*"))
 
     private fun openLast() {
-        val prefs = getSharedPreferences("playback", MODE_PRIVATE)
         val uri = prefs.getString("last-uri", null)?.let(Uri::parse)
         if (uri != null) {
             play(SavedVideo(uri, prefs.getString("last-name", null) ?: getString(R.string.player),

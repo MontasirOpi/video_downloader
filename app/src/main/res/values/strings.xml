@@ -1,7 +1,6 @@
 <resources>
     <string name="app_name">VideoSaver</string>
-    <string name="subtitle">Paste a link to save video or audio.</string>
-    <string name="link_label">Video link</string>
+    <string name="subtitle">Save video or audio from a link</string>
     <string name="paste">Paste</string>
     <string name="downloading">Downloading…</string>
     <string name="progress">Downloading… %1$d%%</string>
@@ -9,7 +8,7 @@
     <string name="saved">Saved to your library</string>
     <string name="saved_detail">%1$s\n%2$s / VideoSaver</string>
     <string name="error_title">Couldn’t save media</string>
-    <string name="error_link">Enter a valid web link beginning with https:// or http://.</string>
+    <string name="error_link">Paste a link starting with https:// or http://.</string>
     <string name="error_empty_clipboard">There’s no link on your clipboard.</string>
     <string name="error_direct_link">This link didn’t return a supported media file.</string>
     <string name="error_social">VideoSaver couldn’t get a playable file from this post. Try opening it while signed out to check whether the video is public.</string>
@@ -25,10 +24,10 @@
     <string name="error_timeout">The server took too long to respond. Try again.</string>
     <string name="error_space">Your device is out of storage space.</string>
     <string name="error_io">The video couldn’t be downloaded or saved. Check your connection and available storage, then try again.</string>
-    <string name="hero_title">Save for later</string>
+    <string name="hero_title">New download</string>
     <string name="open_file">Open file</string>
-    <string name="check_link">Find download options</string>
-    <string name="download_tab">Download</string>
+    <string name="check_link">Download</string>
+    <string name="download_tab">Home</string>
     <string name="download_video">Download video</string>
     <string name="download_audio">Download audio</string>
     <string name="checking_link">Checking link…</string>
@@ -57,7 +56,6 @@
     <string name="player_mute">Mute</string>
     <string name="player_unmute">Unmute</string>
     <string name="player_pip">Picture-in-picture</string>
-    <string name="pip_short">PiP</string>
     <string name="player_error">This file could not be played on this device.</string>
     <string name="player_retry">Retry</string>
     <string name="player_speed">Speed</string>
@@ -66,6 +64,29 @@
     <string name="error_audio_track">A supported audio track couldn’t be saved from this file.</string>
     <string name="error_busy">Wait for the current download to finish.</string>
     <string name="play_media_description">Play %1$s</string>
-    <string name="player_back_glyph">‹</string>
     <string name="library_type_duration">%1$s · %2$s</string>
+    <string name="continue_watching">Continue watching</string>
+    <string name="remaining">%1$s left</string>
+    <string name="settings">Settings</string>
+    <string name="paste_hint">Paste video link here</string>
+    <string name="share">Share</string>
+    <string name="options">More options</string>
+    <string name="resume">Resume playback</string>
+    <string name="gestures">Swipe controls</string>
+    <string name="queue">Play queue</string>
+    <string name="lock">Lock controls</string>
+    <string name="unlock">Unlock controls</string>
+    <string name="back_ten">Back 10 seconds</string>
+    <string name="forward_ten">Forward 10 seconds</string>
+    <string name="brightness">Brightness</string>
+    <string name="level">%1$s · %2$d%%</string>
+    <string name="subtitle_file">Open subtitles</string>
+    <string name="subtitle_error">Choose an SRT or WebVTT file.</string>
+    <string name="shuffle">Shuffle</string>
+    <string name="prev">Previous</string>
+    <string name="next">Next</string>
+    <string name="subtitle_control">Subtitles</string>
+    <string name="fullscreen">Fullscreen</string>
+    <string name="play_pause">Play or pause</string>
+    <string name="licenses">Icon credits</string>
 </resources>

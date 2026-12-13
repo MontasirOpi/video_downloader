@@ -11,6 +11,13 @@ import android.graphics.Rect
 import android.os.Build
 import android.os.Bundle
 import android.util.Rational
+import android.view.MotionEvent
+import android.view.ViewConfiguration
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.media3.common.C
+import androidx.media3.common.MimeTypes
+import com.videosaver.android.databinding.PlaybackControlsBinding
+import kotlin.math.abs
 import android.widget.PopupMenu
 import android.widget.SeekBar
 import androidx.activity.SystemBarStyle
@@ -39,6 +46,28 @@ import com.videosaver.android.databinding.ActivityPlayerBinding
 @androidx.annotation.OptIn(UnstableApi::class)
 class PlayerActivity : ComponentActivity() {
     private lateinit var binding: ActivityPlayerBinding
+    private lateinit var controls: PlaybackControlsBinding
+    private var locked = false
+    private val subtitlePicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@registerForActivityResult
+        val name = runCatching {
+            contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
+                ?.use { if (it.moveToFirst()) it.getString(0) else null }
+        }.getOrNull().orEmpty()
+        val mime = when (name.substringAfterLast('.').lowercase()) {
+            "vtt" -> MimeTypes.TEXT_VTT
+            "srt" -> MimeTypes.APPLICATION_SUBRIP
+            else -> {
+                android.widget.Toast.makeText(this, R.string.subtitle_error, android.widget.Toast.LENGTH_SHORT).show()
+                return@registerForActivityResult
+            }
+        }
+        val subtitle = MediaItem.SubtitleConfiguration.Builder(uri).setMimeType(mime)
+            .setSelectionFlags(C.SELECTION_FLAG_DEFAULT).build()
+        val item = player.currentMediaItem ?: return@registerForActivityResult
+        player.replaceMediaItem(player.currentMediaItemIndex, item.buildUpon()
+            .setSubtitleConfigurations(listOf(subtitle)).build())
+    }
     private lateinit var player: ExoPlayer
     private lateinit var items: List<Entry>
     private var session: MediaSession? = null
@@ -58,6 +87,7 @@ class PlayerActivity : ComponentActivity() {
 
         binding = ActivityPlayerBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        controls = PlaybackControlsBinding.bind(binding.root.findViewById(R.id.controls))
         ViewCompat.setOnApplyWindowInsetsListener(binding.root) { view, insets ->
             val safe = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
             if (fullscreen || isInPictureInPictureMode) view.setPadding(0, 0, 0, 0)
@@ -65,11 +95,29 @@ class PlayerActivity : ComponentActivity() {
             WindowInsetsCompat.CONSUMED
         }
 
-        player = ExoPlayer.Builder(this).build()
+        player = ExoPlayer.Builder(this).setSeekBackIncrementMs(10000).setSeekForwardIncrementMs(10000).build()
         player.setAudioAttributes(AudioAttributes.DEFAULT, true)
         player.setHandleAudioBecomingNoisy(true)
         binding.mediaView.player = player
-        binding.mediaView.setShowShuffleButton(items.size > 1)
+        controls.playerSpeed.text = getString(R.string.speed_value, "1")
+        installGestures()
+        controls.backTen.setOnClickListener { player.seekBack() }
+        controls.forwardTen.setOnClickListener { player.seekForward() }
+        controls.queue.setOnClickListener {
+            AlertDialog.Builder(this).setTitle(R.string.queue)
+                .setSingleChoiceItems(items.map { it.title }.toTypedArray(), player.currentMediaItemIndex) { dialog, i ->
+                    rememberPosition()
+                    player.seekToDefaultPosition(i)
+                    player.play()
+                    dialog.dismiss()
+                }.show()
+        }
+        controls.more.setOnClickListener { showMenu() }
+        controls.playerLock.setOnClickListener { setLocked(true) }
+        binding.unlock.setOnClickListener { setLocked(false) }
+        binding.mediaView.addOnLayoutChangeListener { view, _, _, _, _, _, _, _, _ ->
+            controls.playerTools.isVisible = view.height > 325 * resources.displayMetrics.density
+        }
         binding.mediaView.setShowPreviousButton(items.size > 1)
         binding.mediaView.setShowNextButton(items.size > 1)
         binding.mediaView.setFullscreenButtonClickListener { updateFullscreen(it) }
@@ -87,36 +135,45 @@ class PlayerActivity : ComponentActivity() {
             }
 
             override fun onVideoSizeChanged(videoSize: VideoSize) {
+                updateInfo()
                 updatePipParams()
             }
 
+            override fun onPlaybackParametersChanged(playbackParameters: androidx.media3.common.PlaybackParameters) {
+                controls.playerSpeed.text = getString(R.string.speed_value, playbackParameters.speed.toString().removeSuffix(".0"))
+            }
+
             override fun onPlayerError(error: PlaybackException) {
+                setLocked(false)
                 binding.playerErrorPanel.isVisible = true
             }
         })
 
-        binding.closePlayer.setOnClickListener { if (fullscreen) updateFullscreen(false) else finish() }
-        binding.playerPip.setOnClickListener { showPip() }
+        controls.closePlayer.setOnClickListener { if (fullscreen) updateFullscreen(false) else finish() }
+        controls.playerPip.setOnClickListener { showPip() }
         binding.playerRetry.setOnClickListener {
             binding.playerErrorPanel.isVisible = false
             player.prepare()
             player.play()
         }
-        binding.playerSpeed.setOnClickListener { speedMenu() }
-        binding.playerFit.setOnClickListener {
+        controls.playerSpeed.setOnClickListener { speedMenu() }
+        controls.playerFit.setOnClickListener {
             fill = !fill
             binding.mediaView.resizeMode = if (fill) AspectRatioFrameLayout.RESIZE_MODE_ZOOM else AspectRatioFrameLayout.RESIZE_MODE_FIT
-            binding.playerFit.setText(if (fill) R.string.player_fill else R.string.player_fit)
+            controls.playerFit.contentDescription = getString(if (fill) R.string.player_fit else R.string.player_fill)
+            controls.playerFit.isSelected = fill
+            feedback(getString(if (fill) R.string.player_fill else R.string.player_fit))
         }
-        binding.playerLoop.setOnClickListener {
+        controls.playerLoop.setOnClickListener {
             val loop = player.repeatMode != Player.REPEAT_MODE_ONE
             player.repeatMode = if (loop) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
-            binding.playerLoop.isSelected = loop
-            binding.playerLoop.setTextColor(getColor(if (loop) R.color.amber else android.R.color.white))
+            controls.playerLoop.isSelected = loop
+            controls.playerLoop.setColorFilter(getColor(if (loop) R.color.amber else android.R.color.white))
         }
-        binding.playerMute.setOnClickListener { volumeDialog() }
+        controls.playerMute.setOnClickListener { volumeDialog() }
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
+                if (locked) { setLocked(false); return }
                 if (fullscreen) updateFullscreen(false) else finish()
             }
         })
@@ -124,7 +181,7 @@ class PlayerActivity : ComponentActivity() {
         val index = (savedInstanceState?.getInt("index") ?: intent.getIntExtra("index", 0))
             .coerceIn(items.indices)
         val entry = items[index]
-        val previous = prefs.getLong("position:${entry.uri}", 0L)
+        val previous = if (prefs.getBoolean("resume", true)) prefs.getLong("position:${entry.uri}", 0L) else 0L
         player.setMediaItems(items.map(Entry::asItem), index, savedInstanceState?.getLong("position") ?: previous)
         player.prepare()
         player.playWhenReady = savedInstanceState?.getBoolean("playing") ?: true
@@ -138,6 +195,11 @@ class PlayerActivity : ComponentActivity() {
             outState.putBoolean("playing", player.playWhenReady)
         }
         super.onSaveInstanceState(outState)
+    }
+
+    override fun onPause() {
+        if (::player.isInitialized) rememberPosition()
+        super.onPause()
     }
 
     override fun onStop() {
@@ -167,15 +229,17 @@ class PlayerActivity : ComponentActivity() {
 
     override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
-        binding.mediaView.useController = !isInPictureInPictureMode
+        binding.mediaView.useController = !isInPictureInPictureMode && !locked
+        binding.unlock.isVisible = locked && !isInPictureInPictureMode
         updateChrome()
     }
 
     private fun updateTitle() {
         val entry = current()
-        binding.playerTitle.text = entry.title
-        binding.playerFit.isVisible = !entry.isAudio
-        binding.playerPip.isVisible = !entry.isAudio && packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
+        controls.playerTitle.text = entry.title.substringBeforeLast('.')
+        updateInfo()
+        controls.playerFit.isVisible = !entry.isAudio
+        controls.playerPip.isVisible = !entry.isAudio && packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
         prefs.edit {
             putString("last-uri", entry.uri)
             putString("last-name", entry.title)
@@ -186,21 +250,118 @@ class PlayerActivity : ComponentActivity() {
 
     private fun rememberPosition() {
         val position = if (player.playbackState == Player.STATE_ENDED) 0L else player.currentPosition
-        prefs.edit { putLong("position:${current().uri}", position) }
+        prefs.edit {
+            putLong("position:${current().uri}", position)
+            putLong("last-duration", player.duration)
+        }
     }
 
     private fun current(): Entry = items[player.currentMediaItemIndex.coerceIn(items.indices)]
 
+    private fun updateInfo() {
+        val size = player.videoSize
+        val format = current().mime.substringAfter('/').uppercase()
+        controls.playerInfo.text = if (current().isAudio || size.height == 0) format
+            else "${minOf(size.width, size.height)}p · $format"
+    }
+
+    private fun setLocked(value: Boolean) {
+        locked = value
+        binding.mediaView.useController = !locked && !isInPictureInPictureMode
+        binding.unlock.isVisible = locked && !isInPictureInPictureMode
+        if (binding.mediaView.useController) binding.mediaView.showController()
+    }
+
+    private fun showMenu() {
+        PopupMenu(this, controls.more).apply {
+            if (!current().isAudio) menu.add(R.string.subtitle_file).setOnMenuItemClickListener {
+                subtitlePicker.launch(arrayOf("*/*"))
+                true
+            }
+            menu.add(R.string.shuffle).apply {
+                isCheckable = true
+                isChecked = player.shuffleModeEnabled
+                setOnMenuItemClickListener { player.shuffleModeEnabled = !player.shuffleModeEnabled; true }
+            }
+            if (!controls.playerTools.isVisible) {
+                listOf(controls.playerLock, controls.playerSpeed, controls.playerMute, controls.playerPip, controls.playerFit)
+                    .filter { it.isVisible }.forEach { button ->
+                        menu.add(button.contentDescription).setOnMenuItemClickListener { button.performClick() }
+                    }
+            }
+            show()
+        }
+    }
+
+    private val clearFeedback = Runnable { binding.gestureFeedback.isVisible = false }
+
+    private fun feedback(label: String) = with(binding.gestureFeedback) {
+        removeCallbacks(clearFeedback)
+        text = label
+        isVisible = true
+        postDelayed(clearFeedback, 900)
+    }
+
+    private fun installGestures() {
+        val slop = ViewConfiguration.get(this).scaledTouchSlop
+        var startX = 0f
+        var startY = 0f
+        var initial = 0f
+        var position = 0L
+        var target = 0L
+        var direction = 0
+        binding.mediaView.setOnTouchListener { view, event ->
+            if (locked || isInPictureInPictureMode) return@setOnTouchListener true
+            if (!prefs.getBoolean("gestures", true)) return@setOnTouchListener false
+            val dx = event.x - startX
+            val dy = startY - event.y
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    startX = event.x
+                    startY = event.y
+                    direction = 0
+                    position = player.currentPosition
+                    target = position
+                    initial = if (startX > view.width / 2) player.volume else window.attributes.screenBrightness
+                        .takeIf { it >= 0 } ?: (android.provider.Settings.System.getInt(contentResolver,
+                            android.provider.Settings.System.SCREEN_BRIGHTNESS, 128) / 255f)
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    if (direction == 0 && maxOf(abs(dx), abs(dy)) > slop) {
+                        direction = if (abs(dx) > abs(dy)) 1 else 2
+                    }
+                    if (direction == 1 && player.duration > 0) {
+                        val delta = dx / view.width * minOf(player.duration, 120000L)
+                        target = (position + delta.toLong()).coerceIn(0, player.duration)
+                        feedback(android.text.format.DateUtils.formatElapsedTime(target / 1000))
+                    } else if (direction == 2) {
+                        val value = (initial + dy * 1.5f / view.height).coerceIn(0f, 1f)
+                        val volume = startX > view.width / 2
+                        if (volume) player.volume = value
+                        else window.attributes = window.attributes.apply { screenBrightness = value.coerceAtLeast(0.02f) }
+                        feedback(getString(R.string.level, getString(if (volume) R.string.player_volume else R.string.brightness),
+                            (100 * value).toInt()))
+                    }
+                }
+                MotionEvent.ACTION_UP -> when (direction) {
+                    0 -> view.performClick()
+                    1 -> player.seekTo(target)
+                }
+            }
+            true
+        }
+    }
+
     private fun speedMenu() {
         val speeds = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f)
-        PopupMenu(this, binding.playerSpeed).apply {
+        PopupMenu(this, if (controls.playerTools.isVisible) controls.playerSpeed else controls.more).apply {
             speeds.forEachIndexed { index, speed ->
                 menu.add(0, index, index, getString(R.string.speed_value, speed.toString()))
             }
             setOnMenuItemClickListener { item ->
                 val speed = speeds[item.itemId]
                 player.setPlaybackSpeed(speed)
-                binding.playerSpeed.text = getString(R.string.speed_value, speed.toString())
+                controls.playerSpeed.text = getString(R.string.speed_value, speed.toString())
                 true
             }
             show()
@@ -234,9 +395,6 @@ class PlayerActivity : ComponentActivity() {
     }
 
     private fun updateChrome() {
-        val minimal = fullscreen || isInPictureInPictureMode
-        binding.playerHeader.isVisible = !minimal
-        binding.playerTools.isVisible = !minimal
         val controller = WindowCompat.getInsetsController(window, binding.root)
         controller.isAppearanceLightStatusBars = false
         controller.isAppearanceLightNavigationBars = false

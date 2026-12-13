@@ -3,7 +3,7 @@
         <selector>
             <item android:state_enabled="false">
                 <shape>
-                    <solid android:color="#55796A" />
+                    <solid android:color="#94A1DC" />
                     <corners android:radius="14dp" />
                 </shape>
             </item>

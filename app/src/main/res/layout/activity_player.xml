@@ -1,30 +1,18 @@
-<?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
-    android:id="@+id/player_root" android:layout_width="match_parent" android:layout_height="match_parent"
-    android:orientation="vertical">
-
-    <LinearLayout android:id="@+id/player_header" android:layout_width="match_parent"
-        android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical"
-        android:paddingStart="12dp" android:paddingEnd="12dp" android:paddingTop="8dp" android:paddingBottom="6dp">
-        <Button android:id="@+id/close_player" style="@style/VideoSaverButton"
-            android:layout_width="46dp" android:layout_height="wrap_content" android:background="@drawable/player_button"
-            android:text="@string/player_back_glyph" android:contentDescription="@string/player_close" android:textSize="26sp" android:textColor="#FFFFFF" />
-        <TextView android:id="@+id/player_title" android:layout_width="0dp" android:layout_height="wrap_content"
-            android:layout_weight="1" android:layout_marginStart="12dp" android:layout_marginEnd="8dp"
-            android:textColor="#FFFDF8" android:textSize="18sp" android:fontFamily="sans-serif-bold"
-            android:maxLines="2" android:ellipsize="end" />
-        <Button android:id="@+id/player_pip" style="@style/VideoSaverButton"
-            android:layout_width="52dp" android:layout_height="wrap_content" android:background="@drawable/player_button"
-            android:text="@string/pip_short" android:contentDescription="@string/player_pip" android:textColor="#FFFDF8" />
-    </LinearLayout>
-
-    <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
-        <androidx.media3.ui.PlayerView android:id="@+id/media_view" android:layout_width="match_parent"
-            android:layout_height="match_parent" app:show_buffering="when_playing" app:show_subtitle_button="true"
-            app:surface_type="surface_view" app:default_artwork="@drawable/hero_landscape"
-            app:shutter_background_color="@color/player" />
-        <LinearLayout android:id="@+id/player_error_panel" android:layout_width="wrap_content"
+    android:layout_width="match_parent" android:layout_height="match_parent">
+    <androidx.media3.ui.PlayerView android:id="@+id/media_view" android:layout_width="match_parent"
+        android:layout_height="match_parent" app:show_buffering="when_playing" app:show_subtitle_button="true"
+        app:controller_layout_id="@layout/playback_controls" app:animation_enabled="false"
+        app:show_timeout="3500" app:default_artwork="@drawable/hero_landscape"
+        app:shutter_background_color="@color/player" />
+    <ImageButton android:id="@+id/unlock" style="@style/Tool" android:layout_gravity="bottom|start"
+        android:layout_margin="24dp" android:src="@drawable/ic_lock" android:visibility="gone"
+        android:contentDescription="@string/unlock"/>
+    <TextView android:id="@+id/gesture_feedback" android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:layout_gravity="center_horizontal|top" android:layout_marginTop="76dp" android:visibility="gone"
+        android:textColor="#FFFFFF" android:padding="14dp" android:background="@drawable/dock_bg"/>
+    <LinearLayout android:id="@+id/player_error_panel" android:layout_width="wrap_content"
             android:layout_height="wrap_content" android:layout_gravity="center" android:gravity="center"
             android:padding="14dp" android:orientation="vertical" android:background="@drawable/dock_bg"
             android:visibility="gone">
@@ -36,24 +24,3 @@
                 android:text="@string/player_retry" android:textColor="@color/ink" />
         </LinearLayout>
     </FrameLayout>
-
-    <HorizontalScrollView android:id="@+id/player_tools" android:layout_width="match_parent"
-        android:layout_height="wrap_content" android:scrollbars="none" android:fillViewport="true">
-        <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content"
-            android:orientation="horizontal" android:paddingStart="12dp" android:paddingEnd="12dp"
-            android:paddingTop="8dp" android:paddingBottom="10dp">
-            <Button android:id="@+id/player_speed" style="@style/VideoSaverButton"
-                android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginEnd="7dp"
-                android:background="@drawable/player_button" android:text="@string/player_speed" android:textColor="#FFFDF8" />
-            <Button android:id="@+id/player_fit" style="@style/VideoSaverButton"
-                android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginEnd="7dp"
-                android:background="@drawable/player_button" android:text="@string/player_fit" android:textColor="#FFFDF8" />
-            <Button android:id="@+id/player_loop" style="@style/VideoSaverButton"
-                android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginEnd="7dp"
-                android:background="@drawable/player_button" android:text="@string/player_loop" android:textColor="#FFFDF8" />
-            <Button android:id="@+id/player_mute" style="@style/VideoSaverButton"
-                android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:background="@drawable/player_button" android:text="@string/player_volume" android:textColor="#FFFDF8" />
-        </LinearLayout>
-    </HorizontalScrollView>
-</LinearLayout>
