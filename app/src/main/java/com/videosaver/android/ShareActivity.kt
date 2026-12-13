@@ -97,7 +97,8 @@ class ShareActivity : ComponentActivity() {
         audio.isVisible = formats.audio != null
         video.isSelected = !audioMode
         audio.isSelected = audioMode
-        qualityLabel.isVisible = !audioMode
+        qualityLabel.isVisible = !audioMode && formats.videos.size > 1
+        qualities.isVisible = audioMode || formats.videos.size > 1
         qualities.setOnCheckedChangeListener(null)
         qualities.removeAllViews()
         val labels = if (audioMode) {

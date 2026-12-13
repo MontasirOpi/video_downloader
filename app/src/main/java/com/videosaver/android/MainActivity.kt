@@ -200,7 +200,7 @@ class MainActivity : ComponentActivity() {
         chooseAudio.isSelected = audioMode
         chooseVideo.isEnabled = !model.busy
         chooseAudio.isEnabled = !model.busy
-        chooseQuality.isVisible = !audioMode
+        chooseQuality.isVisible = !audioMode && options.videos.size > 1
         chooseQuality.isEnabled = !model.busy && options.videos.size > 1
         options.videos.getOrNull(index)?.let { option ->
             chooseQuality.text = if (options.videos.size == 1) qualityLabel(option)

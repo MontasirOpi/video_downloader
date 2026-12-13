@@ -15,7 +15,7 @@ Tap the video to hide or reveal the controls. Swipe horizontally to seek, vertic
 
 Icons adapted from [Lucide](https://lucide.dev/) are distributed under the [included license](app/src/main/res/raw/lucide_license.txt).
 
-VideoSaver uses [yt-dlp](https://github.com/yt-dlp/yt-dlp) through [Chaquopy](https://chaquo.com/chaquopy/) to inspect links on the phone. It supports direct files, public Instagram and Facebook links, and other sites when the resolver finds compatible public media. It can fetch compatible public HLS or DASH files and combine supported video and audio tracks. Site rules, sign-in requirements, DRM, live playback, and format availability affect whether a link can be saved. Video quality choices come from the source. A direct file has its original quality.
+VideoSaver uses [yt-dlp](https://github.com/yt-dlp/yt-dlp) through [Chaquopy](https://chaquo.com/chaquopy/) to inspect links on the phone. It supports direct files, public Instagram and Facebook links, and other sites when the resolver finds compatible public media. It can fetch compatible public HLS or DASH files and combine supported video and audio tracks. Site rules, sign-in requirements, DRM, live playback, and format availability affect whether a link can be saved. VideoSaver checks the start of each candidate file or the first stream fragment and filters incompatible audio and video combinations before offering a resolution. A direct file keeps its original quality. Both screens hide the video quality selector when only one choice is available. A failed transfer can use one verified backup at the same resolution. Access, format or merge failures temporarily exclude the affected numbered source for up to ten minutes in the current app process. Later segments and expiring links can still fail.
 
 Try the [flower sample MP4](https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4).
 Player artwork uses a [landscape photo from Unsplash](https://images.unsplash.com/photo-1470252649378-9c29740c9fa8).
@@ -29,3 +29,12 @@ Open this folder in Android Studio with Android SDK Platform 35, JDK 17 or newer
 ```
 
 The APK is generated at `app/build/outputs/apk/debug/app-debug.apk`. In-app playback uses [AndroidX Media3](https://developer.android.com/media/media3).
+
+
+## Quality selection tests
+
+With the yt-dlp version from `app/build.gradle.kts` installed, run the local tests from the repository root.
+
+```sh
+PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=app/src/main/python python -m unittest discover -s app/src/test/python -v
+```

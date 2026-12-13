@@ -17,7 +17,12 @@ internal data class MediaRequest(
 )
 
 internal sealed interface DownloadChoice {
-    data class Video(val source: MediaRequest, val audio: MediaRequest? = null, val height: Int = 0) : DownloadChoice
+    data class Video(
+        val source: MediaRequest,
+        val audio: MediaRequest? = null,
+        val height: Int = 0,
+        val backup: Video? = null,
+    ) : DownloadChoice
     data class Audio(val source: MediaRequest, val extract: Boolean, val bitrate: Int = 0) : DownloadChoice
 }
 
@@ -32,7 +37,7 @@ internal object SocialMediaResolver {
     fun resolve(context: Context, url: URL): DownloadOptions {
         val result = try {
             JSONObject(python(context).getModule("social_media")
-                .callAttr("resolve", url.toExternalForm()).toString())
+                .callAttr("resolve", url.toExternalForm(), context.cacheDir.absolutePath).toString())
         } catch (_: PyException) {
             throw DownloadException(R.string.error_social)
         } catch (_: JSONException) {
@@ -43,8 +48,9 @@ internal object SocialMediaResolver {
         val options = result.optJSONArray("videos")
         val videos = List(options?.length() ?: 0) { index ->
             val item = options!!.getJSONObject(index)
-            DownloadChoice.Video(readRequest(item.getJSONObject("video")),
-                item.optJSONObject("audio")?.let(::readRequest), item.optInt("height"))
+            val primary = readVideo(item)
+            val backup = item.optJSONObject("backup")?.let(::readVideo)
+            primary.copy(backup = backup?.takeIf { it.height == primary.height && it.height > 0 })
         }
         val audio = result.optJSONObject("audio_only")?.let { item ->
             DownloadChoice.Audio(readRequest(item.getJSONObject("source")),
@@ -70,6 +76,12 @@ internal object SocialMediaResolver {
         if (!Python.isStarted()) Python.start(AndroidPlatform(context.applicationContext))
         return Python.getInstance()
     }
+
+    private fun readVideo(item: JSONObject) = DownloadChoice.Video(
+        readRequest(item.getJSONObject("video")),
+        item.optJSONObject("audio")?.let(::readRequest),
+        item.optInt("height"),
+    )
 
     private fun readRequest(json: JSONObject): MediaRequest {
         val url = VideoLink.asUrl(json.optString("url")) ?: throw DownloadException(R.string.error_social)

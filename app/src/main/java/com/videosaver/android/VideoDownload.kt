@@ -45,7 +45,9 @@ internal class VideoDownload(private val context: Context) {
         } catch (_: IOException) {
             // The page resolver may handle a site with a distinct media endpoint.
         }
-        return SocialMediaResolver.resolve(context, url)
+        val options = available(SocialMediaResolver.resolve(context, url))
+        if (options.videos.isEmpty() && options.audio == null) throw DownloadException(R.string.error_social)
+        return options
     }
 
     private fun direct(url: URL, fileName: String, type: MediaFormatType): DownloadOptions {
@@ -61,12 +63,55 @@ internal class VideoDownload(private val context: Context) {
         update: suspend (Int?) -> Unit,
         saving: suspend () -> Unit,
     ): SavedVideo {
+        try {
+            return attempt(options, choice, update, saving)
+        } catch (error: IOException) {
+            val backup = (choice as? DownloadChoice.Video)?.backup ?: throw error
+            if (error is DownloadException && error.messageId in setOf(R.string.error_gallery, R.string.error_space)) throw error
+            if (error.cause is android.system.ErrnoException) throw error
+            currentCoroutineContext().ensureActive()
+            update(null)
+            return attempt(options, backup, update, saving)
+        }
+    }
+
+    // Some hosts return a plausible header but an invalid file. Quarantine only
+    // that exact rendition for a short time, never Original or a network timeout.
+    fun available(options: DownloadOptions): DownloadOptions {
+        fun usable(video: DownloadChoice.Video): Boolean {
+            val failure = rejected.get(video.source.url.toExternalForm()) ?: return true
+            return video.height == 0 || SystemClock.elapsedRealtime() - failure > 10 * 60_000L
+        }
+        return options.copy(videos = options.videos.mapNotNull { video ->
+            val backup = video.backup?.takeIf(::usable)
+            if (usable(video)) video.copy(backup = backup) else backup
+        })
+    }
+
+    private companion object {
+        val rejected = android.util.LruCache<String, Long>(64)
+    }
+
+    private suspend fun attempt(
+        options: DownloadOptions,
+        choice: DownloadChoice,
+        update: suspend (Int?) -> Unit,
+        saving: suspend () -> Unit,
+    ): SavedVideo {
         val directory = Files.createTempDirectory(context.cacheDir.toPath(), "media-").toFile()
         return try {
             when (choice) {
                 is DownloadChoice.Video -> saveVideo(directory, options.title, choice, update, saving)
                 is DownloadChoice.Audio -> saveAudio(directory, options.title, choice, update, saving)
             }
+        } catch (error: DownloadException) {
+            if (choice is DownloadChoice.Video && choice.height > 0 && error.messageId in setOf(
+                    R.string.error_merge, R.string.error_video_format, R.string.error_direct_link,
+                    R.string.error_access, R.string.error_missing,
+                )) {
+                rejected.put(choice.source.url.toExternalForm(), SystemClock.elapsedRealtime())
+            }
+            throw error
         } finally {
             directory.deleteRecursively()
         }
@@ -275,7 +320,7 @@ internal class VideoDownload(private val context: Context) {
     }
 
     private enum class MediaFormatType(val extension: String, val mime: String, vararg val aliases: String) {
-        MP4("mp4", "video/mp4", "video/x-m4v"),
+        MP4("mp4", "video/mp4", "video/x-m4v", "application/mp4"),
         WEBM("webm", "video/webm"),
         MKV("mkv", "video/x-matroska"),
         MOV("mov", "video/quicktime"),

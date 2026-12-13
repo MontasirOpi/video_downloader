@@ -108,6 +108,14 @@ internal class DownloadViewModel(application: Application) : AndroidViewModel(ap
                 }
                 DownloadState.Complete(result)
             }
+            if (mutableState.value is DownloadState.Error && choice is DownloadChoice.Video) {
+                val remaining = downloader.available(selected.options)
+                if (remaining.videos.size < selected.options.videos.size) {
+                    val original = remaining.videos.indexOfFirst { it.height == 0 }.coerceAtLeast(0)
+                    mutableSelection.value = if (remaining.videos.isEmpty() && remaining.audio == null) null
+                        else DownloadSelection(remaining, original)
+                }
+            }
         }
     }
 
