@@ -9,101 +9,141 @@ import android.os.Environment
 import android.os.SystemClock
 import android.provider.MediaStore
 import android.webkit.URLUtil
+import java.nio.file.Files
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
 
-internal data class SavedVideo(val uri: Uri, val displayName: String, val mimeType: String)
+internal data class SavedVideo(
+    val uri: Uri, val displayName: String, val mimeType: String, val duration: Long = 0,
+) {
+    val isAudio: Boolean get() = mimeType.startsWith("audio/")
+}
 
 internal class DownloadException(val messageId: Int, val code: Int? = null) : IOException()
 
 internal class VideoDownload(private val context: Context) {
     private val invalidFileNameCharacters = Regex("""[\p{Cntrl}/\\:*?"<>|]""")
 
+    fun inspect(url: URL): DownloadOptions {
+        val directName = URLUtil.guessFileName(url.toExternalForm(), null, null)
+        MediaFormatType.byName(directName)?.let { return direct(url, directName, it) }
+        try {
+            val connection = openVideo(MediaRequest(url))
+            try {
+                val name = fileName(connection)
+                MediaFormatType.resolve(connection.contentType, name, null)?.let {
+                    return direct(connection.url, name, it)
+                }
+            } finally {
+                connection.disconnect()
+            }
+        } catch (_: IOException) {
+            // The page resolver may handle a site with a distinct media endpoint.
+        }
+        return SocialMediaResolver.resolve(context, url)
+    }
+
+    private fun direct(url: URL, fileName: String, type: MediaFormatType): DownloadOptions {
+        val request = MediaRequest(url, type.extension)
+        val videos = if (type.isAudio) emptyList() else listOf(DownloadChoice.Video(request))
+        return DownloadOptions(fileName.substringBeforeLast('.'), url.host.removePrefix("www."),
+            videos, DownloadChoice.Audio(request, extract = !type.isAudio))
+    }
+
     suspend fun save(
-        url: URL,
-        resolving: suspend () -> Unit,
+        options: DownloadOptions,
+        choice: DownloadChoice,
         update: suspend (Int?) -> Unit,
         saving: suspend () -> Unit,
     ): SavedVideo {
-        val social = if (SocialMediaResolver.supports(url)) {
-            resolving()
-            SocialMediaResolver.resolve(context, url)
-        } else {
-            null
-        }
-        val video = File.createTempFile("video-", ".part", context.cacheDir)
-        try {
-            val request = social?.video ?: MediaRequest(url)
-            val (name, format) = fetchVideo(request, video, update)
-            val title = social?.title?.let { "$it.${format.extension}" } ?: name
-            val audio = social?.audio
-            if (audio == null) {
-                saving()
-                checkVideo(video)
-                return publish(video, displayName(title, format.extension), format.mime)
+        val directory = Files.createTempDirectory(context.cacheDir.toPath(), "media-").toFile()
+        return try {
+            when (choice) {
+                is DownloadChoice.Video -> saveVideo(directory, options.title, choice, update, saving)
+                is DownloadChoice.Audio -> saveAudio(directory, options.title, choice, update, saving)
             }
-            return saveWithAudio(video, audio, title, update, saving)
         } finally {
-            video.delete()
+            directory.deleteRecursively()
         }
     }
 
-    private suspend fun fetchVideo(
-        request: MediaRequest,
-        destination: File,
-        update: suspend (Int?) -> Unit,
-    ): Pair<String, VideoFormat> {
+    private suspend fun saveVideo(
+        directory: File, title: String, choice: DownloadChoice.Video,
+        update: suspend (Int?) -> Unit, saving: suspend () -> Unit,
+    ): SavedVideo {
+        val video = File(directory, "video.part")
+        val audio = choice.audio
+        val format = fetch(choice.source, video) { percent ->
+            update(if (audio != null) percent?.let { it * 85 / 100 } else percent)
+        }
+        if (audio == null && choice.source.stream == null) {
+            saving()
+            checkTrack(video, audioOnly = false)
+            return publish(video, displayName(title, format.extension), format.mime)
+        }
+        val sound = if (audio == null) video else File(directory, "audio.part").also { file ->
+            fetch(audio, file) { percent -> update(percent?.let { 85 + it * 15 / 100 }) }
+        }
+        saving()
+        val webm = format.extension == "webm"
+        val resultType = if (webm) MediaFormatType.WEBM else MediaFormatType.MP4
+        val merged = File(directory, "merged.${resultType.extension}")
+        Mp4Muxer.combine(video, sound, merged, webm, requireAudio = audio != null)
+        checkTrack(merged, audioOnly = false)
+        return publish(merged, displayName(title, resultType.extension), resultType.mime)
+    }
+
+    private suspend fun saveAudio(
+        directory: File, title: String, choice: DownloadChoice.Audio,
+        update: suspend (Int?) -> Unit, saving: suspend () -> Unit,
+    ): SavedVideo {
+        val source = File(directory, "source.part")
+        val format = fetch(choice.source, source, update)
+        saving()
+        if (!choice.extract && choice.source.stream == null) {
+            checkTrack(source, audioOnly = true)
+            val audioType = MediaFormatType.byExtension(choice.source.extension.orEmpty(), audio = true)
+                ?: format.takeIf { it.isAudio } ?: throw DownloadException(R.string.error_audio_track)
+            return publish(source, displayName(title, audioType.extension), audioType.mime)
+        }
+        val extracted = File(directory, "audio.part")
+        val extension = Mp4Muxer.extractAudio(source, extracted)
+        val type = MediaFormatType.byExtension(extension, audio = true)
+            ?: throw DownloadException(R.string.error_audio_track)
+        checkTrack(extracted, audioOnly = true)
+        return publish(extracted, displayName(title, extension), type.mime)
+    }
+
+    private suspend fun fetch(
+        request: MediaRequest, destination: File, update: suspend (Int?) -> Unit,
+    ): MediaFormatType {
+        request.stream?.let { stream ->
+            update(null)
+            SocialMediaResolver.transfer(context, stream, destination)
+            currentCoroutineContext().ensureActive()
+            return MediaFormatType.byExtension(request.extension.orEmpty()) ?: MediaFormatType.MP4
+        }
         val connection = openVideo(request)
         try {
-            val name = URLUtil.guessFileName(
-                connection.url.toExternalForm(),
-                connection.getHeaderField("Content-Disposition"),
-                null,
-            )
-            val format = VideoFormat.resolve(connection.contentType, name, request.extension)
+            val type = MediaFormatType.resolve(connection.contentType, fileName(connection), request.extension)
                 ?: throw DownloadException(R.string.error_direct_link)
             connection.inputStream.use { input ->
                 copyDownload(input, destination, connection.contentLengthLong, update)
             }
-            return name to format
+            return type
         } finally {
             connection.disconnect()
         }
     }
 
-    private suspend fun saveWithAudio(
-        video: File,
-        audioRequest: MediaRequest,
-        title: String,
-        update: suspend (Int?) -> Unit,
-        saving: suspend () -> Unit,
-    ): SavedVideo {
-        val audio = File.createTempFile("audio-", ".part", context.cacheDir)
-        try {
-            val connection = openVideo(audioRequest)
-            try {
-                connection.inputStream.use { input ->
-                    copyDownload(input, audio, connection.contentLengthLong, update)
-                }
-            } finally {
-                connection.disconnect()
-            }
-            saving()
-            val merged = File.createTempFile("merged-", ".mp4", context.cacheDir)
-            try {
-                Mp4Muxer.combine(video, audio, merged)
-                checkVideo(merged)
-                return publish(merged, displayName(title, "mp4"), "video/mp4")
-            } finally {
-                merged.delete()
-            }
-        } finally {
-            audio.delete()
-        }
-    }
+    private fun fileName(connection: HttpURLConnection): String = URLUtil.guessFileName(
+        connection.url.toExternalForm(), connection.getHeaderField("Content-Disposition"), null,
+    )
 
     private fun openVideo(request: MediaRequest): HttpURLConnection {
         var url = request.url
@@ -154,6 +194,7 @@ internal class VideoDownload(private val context: Context) {
 
         file.outputStream().buffered().use { output ->
             while (true) {
+                currentCoroutineContext().ensureActive()
                 val count = input.read(buffer)
                 if (count == -1) break
                 output.write(buffer, 0, count)
@@ -171,14 +212,15 @@ internal class VideoDownload(private val context: Context) {
         }
     }
 
-    private fun checkVideo(file: File) {
+    private fun checkTrack(file: File, audioOnly: Boolean) {
         val extractor = MediaExtractor()
-        val hasVideo = try {
+        val valid = try {
             extractor.setDataSource(file.absolutePath)
-            (0 until extractor.trackCount).any { index ->
+            val types = (0 until extractor.trackCount).mapNotNull { index ->
                 extractor.getTrackFormat(index).getString(MediaFormat.KEY_MIME)
-                    ?.startsWith("video/") == true
             }
+            val hasVideo = types.any { it.startsWith("video/") }
+            if (audioOnly) !hasVideo && types.any { it.startsWith("audio/") } else hasVideo
         } catch (_: IOException) {
             false
         } catch (_: IllegalArgumentException) {
@@ -186,25 +228,28 @@ internal class VideoDownload(private val context: Context) {
         } finally {
             extractor.release()
         }
-        if (!hasVideo) throw DownloadException(R.string.error_video_format)
+        if (!valid) throw DownloadException(if (audioOnly) R.string.error_audio_track else R.string.error_video_format)
     }
 
     private fun publish(file: File, name: String, mime: String): SavedVideo {
         val resolver = context.contentResolver
+        val isAudio = mime.startsWith("audio/")
+        val folder = if (isAudio) Environment.DIRECTORY_MUSIC else Environment.DIRECTORY_MOVIES
         val values = ContentValues().apply {
-            put(MediaStore.Video.Media.DISPLAY_NAME, name)
-            put(MediaStore.Video.Media.MIME_TYPE, mime)
-            put(MediaStore.Video.Media.RELATIVE_PATH, "${Environment.DIRECTORY_MOVIES}/VideoSaver")
-            put(MediaStore.Video.Media.IS_PENDING, 1)
+            put(MediaStore.MediaColumns.DISPLAY_NAME, name)
+            put(MediaStore.MediaColumns.MIME_TYPE, mime)
+            put(MediaStore.MediaColumns.RELATIVE_PATH, "${folder}/VideoSaver")
+            put(MediaStore.MediaColumns.IS_PENDING, 1)
         }
-        val collection = MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+        val collection = if (isAudio) MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+            else MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
         val uri = resolver.insert(collection, values) ?: throw DownloadException(R.string.error_gallery)
         var published = false
         try {
             val output = resolver.openOutputStream(uri) ?: throw DownloadException(R.string.error_gallery)
             output.use { destination -> file.inputStream().use { it.copyTo(destination) } }
             values.clear()
-            values.put(MediaStore.Video.Media.IS_PENDING, 0)
+            values.put(MediaStore.MediaColumns.IS_PENDING, 0)
             if (resolver.update(uri, values, null, null) != 1) {
                 throw DownloadException(R.string.error_gallery)
             }
@@ -214,14 +259,14 @@ internal class VideoDownload(private val context: Context) {
         }
 
         val savedName = runCatching {
-            resolver.query(uri, arrayOf(MediaStore.Video.Media.DISPLAY_NAME), null, null, null)
+            resolver.query(uri, arrayOf(MediaStore.MediaColumns.DISPLAY_NAME), null, null, null)
                 ?.use { if (it.moveToFirst()) it.getString(0) else null }
         }.getOrNull()
         return SavedVideo(uri, savedName ?: name, mime)
     }
 
     private fun displayName(name: String, extension: String): String {
-        val base = name.substringBeforeLast('.', name)
+        val base = name
             .replace(invalidFileNameCharacters, "_")
             .take(48)
             .trim(' ', '.')
@@ -229,23 +274,42 @@ internal class VideoDownload(private val context: Context) {
         return "$base.$extension"
     }
 
-    private enum class VideoFormat(val extension: String, val mime: String, val aliases: Set<String> = emptySet()) {
-        MP4("mp4", "video/mp4", setOf("video/x-m4v")),
+    private enum class MediaFormatType(val extension: String, val mime: String, vararg val aliases: String) {
+        MP4("mp4", "video/mp4", "video/x-m4v"),
         WEBM("webm", "video/webm"),
-        MKV("mkv", "video/x-matroska", setOf("video/matroska")),
+        MKV("mkv", "video/x-matroska"),
         MOV("mov", "video/quicktime"),
-        THREE_GP("3gp", "video/3gpp");
+        THREE_GP("3gp", "video/3gpp"),
+        M4A("m4a", "audio/mp4", "audio/x-m4a"),
+        AUDIO_WEBM("webm", "audio/webm"),
+        OPUS("opus", "audio/opus"),
+        OGG("ogg", "audio/ogg", "application/ogg"),
+        MP3("mp3", "audio/mpeg", "audio/mp3"),
+        AAC("aac", "audio/aac", "audio/aacp"),
+        FLAC("flac", "audio/flac", "audio/x-flac"),
+        WAV("wav", "audio/wav", "audio/x-wav");
+
+        val isAudio: Boolean get() = mime.startsWith("audio/")
 
         companion object {
-            fun resolve(contentType: String?, name: String, hint: String?): VideoFormat? {
+            fun byExtension(extension: String, audio: Boolean = false): MediaFormatType? =
+                when (extension.lowercase()) {
+                    "m4v" -> MP4
+                    "mp4" -> if (audio) M4A else MP4
+                    "webm" -> if (audio) AUDIO_WEBM else WEBM
+                    else -> entries.firstOrNull { it.extension == extension.lowercase() }
+                }
+
+            fun byName(name: String): MediaFormatType? = byExtension(name.substringAfterLast('.', ""))
+
+            fun resolve(contentType: String?, name: String, hint: String?): MediaFormatType? {
                 val mime = contentType?.substringBefore(';')?.trim()?.lowercase()
-                entries.firstOrNull { mime == it.mime || mime in it.aliases }?.let { return it }
-                if (!mime.isNullOrBlank() && mime != "application/octet-stream" &&
-                    mime != "binary/octet-stream" && mime != "application/download"
-                ) return null
-                val extension = (hint ?: name.substringAfterLast('.', "")).lowercase()
-                if (extension == "m4v") return MP4
-                return entries.firstOrNull { it.extension == extension }
+                if (mime != null) entries.firstOrNull { mime == it.mime || mime in it.aliases }
+                    ?.let { return it }
+                if (!mime.isNullOrBlank() && mime !in setOf(
+                        "application/octet-stream", "binary/octet-stream", "application/download",
+                    )) return null
+                return hint?.let { byExtension(it) } ?: byName(name)
             }
         }
     }

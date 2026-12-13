@@ -1,52 +1,131 @@
 package com.videosaver.android
 
-import android.content.ActivityNotFoundException
 import android.content.ClipboardManager
 import android.content.Intent
 import android.content.res.ColorStateList
+import android.graphics.Bitmap
+import android.net.Uri
 import android.os.Bundle
+import android.text.TextUtils
+import android.util.LruCache
+import android.util.Size
+import android.view.Gravity
+import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.PopupMenu
+import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.isVisible
+import androidx.core.view.doOnAttach
+import androidx.core.widget.doAfterTextChanged
+import androidx.lifecycle.lifecycleScope
 import com.videosaver.android.databinding.ActivityMainBinding
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
     private lateinit var binding: ActivityMainBinding
     private val model by viewModels<DownloadViewModel>()
+    private var library = emptyList<SavedVideo>()
+    private var lastComplete: Uri? = null
+    private var libraryPage = false
+    private var filter = LibraryFilter.ALL
+    private var restoring = false
+    private var libraryJob: Job? = null
+    private val thumbnailCache = LruCache<Uri, Bitmap>(36)
+    private val thumbnailSlots = Semaphore(3)
+
+    private val openDocument = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            runCatching { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+            lifecycleScope.launch {
+                val file = withContext(Dispatchers.IO) {
+                    val mime = runCatching { contentResolver.getType(uri) }.getOrNull() ?: "video/mp4"
+                    val title = runCatching {
+                        contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME),
+                            null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null }
+                    }.getOrNull()
+                    SavedVideo(uri, title ?: getString(R.string.player), mime)
+                }
+                play(file)
+            }
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.light(0, 0),
-            navigationBarStyle = SystemBarStyle.light(0, getColor(R.color.surface)),
-        )
+        restoring = savedInstanceState != null
+        enableEdgeToEdge(SystemBarStyle.light(0, 0), SystemBarStyle.light(0, getColor(R.color.surface)))
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        binding.root.requestFocus()
+        binding.heroCard.clipToOutline = true
         ViewCompat.setOnApplyWindowInsetsListener(binding.root) { view, insets ->
-            val safeArea = insets.getInsets(
-                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout() or
-                    WindowInsetsCompat.Type.ime(),
-            )
-            view.setPadding(safeArea.left, safeArea.top, safeArea.right, safeArea.bottom)
+            val safe = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout() or
+                WindowInsetsCompat.Type.ime())
+            view.setPadding(safe.left, safe.top, safe.right, safe.bottom)
+            binding.dock.isVisible = !insets.isVisible(WindowInsetsCompat.Type.ime())
             WindowInsetsCompat.CONSUMED
         }
 
+        binding.pickFile.setOnClickListener { pickFile() }
         binding.pasteButton.setOnClickListener { pasteLink() }
-        binding.downloadButton.setOnClickListener { startDownload() }
+        binding.downloadButton.setOnClickListener { analyze() }
+        binding.saveChoice.setOnClickListener { model.save() }
+        binding.chooseVideo.setOnClickListener { model.selectAudio(false) }
+        binding.chooseAudio.setOnClickListener { model.selectAudio(true) }
+        binding.chooseQuality.setOnClickListener { showQualityOptions() }
+        binding.videoLink.doAfterTextChanged { if (!restoring) model.linkChanged() }
         binding.videoLink.setOnEditorActionListener { _, actionId, _ ->
             if (actionId != EditorInfo.IME_ACTION_GO) return@setOnEditorActionListener false
-            startDownload()
+            analyze()
             true
         }
+        binding.tabDownload.setOnClickListener { showPage(false) }
+        binding.tabLibrary.setOnClickListener { showPage(true) }
+        binding.viewLibrary.setOnClickListener { showPage(true) }
+        binding.tabPlayer.setOnClickListener { openLast() }
+        binding.filterAll.setOnClickListener { filterLibrary(LibraryFilter.ALL) }
+        binding.filterVideo.setOnClickListener { filterLibrary(LibraryFilter.VIDEO) }
+        binding.filterAudio.setOnClickListener { filterLibrary(LibraryFilter.AUDIO) }
+        binding.librarySearch.doAfterTextChanged { if (libraryPage) renderLibrary() }
+
         model.state.observe(this, ::render)
+        model.selection.observe(this) { renderSelection() }
+        filter = savedInstanceState?.getString("filter")?.let(LibraryFilter::valueOf) ?: LibraryFilter.ALL
+        showPage(savedInstanceState?.getBoolean("library") ?: false)
         if (savedInstanceState == null) receiveShare(intent)
+    }
+
+    override fun onRestoreInstanceState(savedInstanceState: Bundle) {
+        super.onRestoreInstanceState(savedInstanceState)
+        restoring = false
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putBoolean("library", libraryPage)
+        outState.putString("filter", filter.name)
+        super.onSaveInstanceState(outState)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        loadLibrary()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -57,10 +136,10 @@ class MainActivity : ComponentActivity() {
 
     private fun receiveShare(intent: Intent) {
         if (intent.action != Intent.ACTION_SEND) return
-        val extra = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)
         val clip = intent.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)
-        val link = VideoLink.fromText(extra)
+        val link = VideoLink.fromText(intent.getCharSequenceExtra(Intent.EXTRA_TEXT))
             ?: VideoLink.fromText(clip?.text ?: clip?.uri?.toString())
+        showPage(false)
         if (link == null) model.invalidLink() else fillLink(link)
     }
 
@@ -76,72 +155,253 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun fillLink(link: String) {
+        if (model.busy) {
+            Toast.makeText(this, R.string.error_busy, Toast.LENGTH_SHORT).show()
+            return
+        }
         binding.videoLink.setText(link)
         binding.videoLink.setSelection(link.length)
-        model.linkChanged()
     }
 
-    private fun startDownload() {
+    private fun analyze() {
         getSystemService(InputMethodManager::class.java)
             .hideSoftInputFromWindow(binding.videoLink.windowToken, 0)
         binding.videoLink.clearFocus()
-        model.download(binding.videoLink.text)
+        model.analyze(binding.videoLink.text)
+    }
+
+    private fun qualityLabel(option: DownloadChoice.Video): String =
+        if (option.height == 0) getString(R.string.quality_original)
+        else getString(R.string.quality_resolution, option.height)
+
+    private fun showQualityOptions() {
+        val options = model.selection.value?.options?.videos.orEmpty()
+        PopupMenu(this, binding.chooseQuality).apply {
+            options.forEachIndexed { index, option -> menu.add(0, index, index, qualityLabel(option)) }
+            setOnMenuItemClickListener { model.selectVideo(it.itemId); true }
+            show()
+        }
+    }
+
+    private fun renderSelection() = with(binding) {
+        val selection = model.selection.value
+        val reveal = selection != null && !optionsPanel.isVisible && !this@MainActivity.libraryPage
+        optionsPanel.isVisible = selection != null
+        if (reveal) optionsPanel.post {
+            val rectangle = android.graphics.Rect(0, 0, optionsPanel.width, optionsPanel.height)
+            optionsPanel.requestRectangleOnScreen(rectangle, false)
+        }
+        selection ?: return@with
+        val (options, index, audioMode) = selection
+        mediaTitle.text = options.title
+        mediaSource.text = options.source
+        chooseVideo.isVisible = options.videos.isNotEmpty()
+        chooseAudio.isVisible = options.audio != null
+        chooseVideo.isSelected = !audioMode
+        chooseAudio.isSelected = audioMode
+        chooseVideo.isEnabled = !model.busy
+        chooseAudio.isEnabled = !model.busy
+        chooseQuality.isVisible = !audioMode
+        chooseQuality.isEnabled = !model.busy && options.videos.size > 1
+        options.videos.getOrNull(index)?.let { option ->
+            chooseQuality.text = if (options.videos.size == 1) qualityLabel(option)
+                else getString(R.string.quality_button, qualityLabel(option))
+        }
+        audioDetail.isVisible = audioMode
+        audioDetail.text = options.audio?.bitrate?.takeIf { it > 0 }?.let {
+            getString(R.string.audio_bitrate, it)
+        } ?: getString(R.string.audio_guide)
+        saveChoice.setText(if (audioMode) R.string.download_audio else R.string.download_video)
+        saveChoice.isEnabled = !model.busy
     }
 
     private fun render(state: DownloadState) = with(binding) {
-        val busy = state is DownloadState.Resolving || state is DownloadState.Downloading ||
-            state is DownloadState.Saving
-        downloadButton.isEnabled = !busy
+        downloadButton.isEnabled = !model.busy
+        pasteButton.isEnabled = !model.busy
+        videoLink.isEnabled = !model.busy
         statusPanel.isVisible = state != DownloadState.Ready
-        statusPanel.backgroundTintList = if (state is DownloadState.Error) {
-            ColorStateList.valueOf(getColor(R.color.error_soft))
-        } else {
-            null
-        }
+        statusPanel.backgroundTintList = if (state is DownloadState.Error) ColorStateList.valueOf(getColor(R.color.error_soft))
+            else null
         statusTitle.setTextColor(getColor(if (state is DownloadState.Error) R.color.error else R.color.ink))
-        progress.isVisible = busy
+        progress.isVisible = model.busy
+        progress.isIndeterminate = state !is DownloadState.Downloading || state.percent == null
         statusDetail.isVisible = state is DownloadState.Complete || state is DownloadState.Error
         openButton.isVisible = state is DownloadState.Complete
         openButton.setOnClickListener(null)
 
         when (state) {
             DownloadState.Ready -> Unit
-            DownloadState.Resolving -> {
-                statusTitle.setText(R.string.resolving)
-                progress.isIndeterminate = true
-            }
+            DownloadState.Resolving -> statusTitle.setText(R.string.checking_link)
             is DownloadState.Downloading -> {
-                val percent = state.percent
-                statusTitle.text = if (percent == null) getString(R.string.downloading)
-                else getString(R.string.progress, percent)
-                progress.isIndeterminate = percent == null
-                if (percent != null) progress.setProgress(percent, true)
+                statusTitle.text = state.percent?.let { getString(R.string.progress, it) }
+                    ?: getString(R.string.downloading)
+                state.percent?.let { progress.setProgress(it, true) }
             }
-            DownloadState.Saving -> {
-                statusTitle.setText(R.string.saving)
-                progress.isIndeterminate = true
-            }
+            DownloadState.Saving -> statusTitle.setText(R.string.saving)
             is DownloadState.Complete -> {
                 statusTitle.setText(R.string.saved)
-                statusDetail.text = getString(R.string.saved_detail, state.video.displayName)
-                openButton.setOnClickListener { openVideo(state.video) }
+                statusDetail.text = getString(R.string.saved_detail, state.video.displayName,
+                    if (state.video.isAudio) "Music" else "Movies")
+                openButton.setOnClickListener { play(state.video) }
+                if (lastComplete != state.video.uri) {
+                    lastComplete = state.video.uri
+                    loadLibrary()
+                }
             }
             is DownloadState.Error -> {
                 statusTitle.setText(R.string.error_title)
                 statusDetail.text = state.code?.let { getString(state.message, it) } ?: getString(state.message)
             }
         }
+        renderSelection()
     }
 
-    private fun openVideo(video: SavedVideo) {
-        val intent = Intent(Intent.ACTION_VIEW).apply {
-            setDataAndType(video.uri, video.mimeType)
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    private fun showPage(showLibrary: Boolean) = with(binding) {
+        this@MainActivity.libraryPage = showLibrary
+        downloadPage.isVisible = !showLibrary
+        this.libraryPage.isVisible = showLibrary
+        tabDownload.isSelected = !showLibrary
+        tabLibrary.isSelected = showLibrary
+        tabDownload.setTextColor(getColor(if (showLibrary) R.color.dock_muted else R.color.amber))
+        tabLibrary.setTextColor(getColor(if (showLibrary) R.color.amber else R.color.dock_muted))
+        pageTitle.setText(if (showLibrary) R.string.library else R.string.app_name)
+        contentScroll.scrollTo(0, 0)
+        renderLibrary()
+    }
+
+    private enum class LibraryFilter { ALL, VIDEO, AUDIO }
+
+    private fun filterLibrary(value: LibraryFilter) {
+        filter = value
+        renderLibrary()
+    }
+
+    private fun loadLibrary() {
+        libraryJob?.cancel()
+        libraryJob = lifecycleScope.launch {
+            library = withContext(Dispatchers.IO) { MediaLibrary.findSaved(this@MainActivity) }
+            renderLibrary()
         }
-        try {
-            startActivity(intent)
-        } catch (_: ActivityNotFoundException) {
-            Toast.makeText(this, R.string.error_player, Toast.LENGTH_LONG).show()
+    }
+
+    private fun renderLibrary() = with(binding) {
+        filterAll.isSelected = filter == LibraryFilter.ALL
+        filterVideo.isSelected = filter == LibraryFilter.VIDEO
+        filterAudio.isSelected = filter == LibraryFilter.AUDIO
+        if (!this@MainActivity.libraryPage) {
+            renderGrid(recentMedia, library.take(2), R.string.empty_library)
+            return@with
         }
+        val query = librarySearch.text.toString().trim()
+        val matches = library.filter { item ->
+            val matchesType = when (filter) {
+                LibraryFilter.ALL -> true
+                LibraryFilter.VIDEO -> !item.isAudio
+                LibraryFilter.AUDIO -> item.isAudio
+            }
+            matchesType && item.displayName.contains(query, ignoreCase = true)
+        }
+        renderGrid(libraryMedia, matches, if (library.isEmpty()) R.string.empty_library else R.string.empty_filtered)
+    }
+
+    private fun renderGrid(container: LinearLayout, items: List<SavedVideo>, empty: Int) {
+        container.removeAllViews()
+        if (items.isEmpty()) {
+            container.addView(TextView(this).apply {
+                setText(empty)
+                setTextColor(getColor(R.color.muted))
+                textSize = 14f
+                setPadding(dp(13), dp(13), dp(13), dp(13))
+                setBackgroundResource(R.drawable.link_card)
+            }, LinearLayout.LayoutParams(-1, -2))
+            return
+        }
+        items.chunked(2).forEach { group ->
+            container.addView(LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                group.forEach { item ->
+                    addView(mediaCard(item, items), LinearLayout.LayoutParams(0, -2, 1f)
+                        .apply { marginEnd = dp(5); marginStart = dp(5) })
+                }
+                if (group.size == 1) addView(View(this@MainActivity), LinearLayout.LayoutParams(0, 1, 1f))
+            }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
+        }
+    }
+
+    private fun mediaCard(item: SavedVideo, queue: List<SavedVideo>) = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setBackgroundResource(R.drawable.link_card)
+        clipToOutline = true
+        isFocusable = true
+        contentDescription = getString(R.string.play_media_description, item.displayName)
+        setOnClickListener { play(item, queue) }
+        addView(FrameLayout(this@MainActivity).apply {
+            setBackgroundResource(R.drawable.media_tile)
+            val artwork = ImageView(this@MainActivity).apply {
+                scaleType = ImageView.ScaleType.CENTER_CROP
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            }
+            addView(artwork, FrameLayout.LayoutParams(-1, -1))
+            addView(TextView(this@MainActivity).apply {
+                gravity = Gravity.CENTER
+                text = if (item.isAudio) "♫" else "▶"
+                textSize = 19f
+                setTextColor(getColor(R.color.ink))
+                setBackgroundResource(R.drawable.round_button)
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            }, FrameLayout.LayoutParams(dp(37), dp(37), Gravity.CENTER))
+            if (!item.isAudio) loadThumbnail(item, artwork)
+        }, LinearLayout.LayoutParams(-1, dp(105)))
+        addView(TextView(this@MainActivity).apply {
+            text = item.displayName.substringBeforeLast('.', item.displayName)
+            setTextColor(getColor(R.color.ink))
+            textSize = 14f
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            setPadding(dp(10), dp(8), dp(10), 0)
+        })
+        addView(TextView(this@MainActivity).apply {
+            val type = getString(if (item.isAudio) R.string.audio else R.string.video)
+            text = if (item.duration > 0) getString(R.string.library_type_duration, type,
+                android.text.format.DateUtils.formatElapsedTime(item.duration / 1000)) else type
+            setTextColor(getColor(R.color.muted))
+            textSize = 12f
+            setPadding(dp(10), dp(3), dp(10), dp(9))
+        })
+    }
+
+    private fun loadThumbnail(item: SavedVideo, view: ImageView) {
+        thumbnailCache.get(item.uri)?.let { view.setImageBitmap(it); return }
+        view.doOnAttach {
+            lifecycleScope.launch {
+                val bitmap = thumbnailSlots.withPermit {
+                    if (!view.isAttachedToWindow) return@withPermit null
+                    withContext(Dispatchers.IO) {
+                        runCatching { contentResolver.loadThumbnail(item.uri, Size(420, 240), null) }.getOrNull()
+                    }
+                } ?: return@launch
+                thumbnailCache.put(item.uri, bitmap)
+                view.setImageBitmap(bitmap)
+            }
+        }
+    }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density + 0.5f).toInt()
+
+    private fun pickFile() = openDocument.launch(arrayOf("video/*", "audio/*"))
+
+    private fun openLast() {
+        val prefs = getSharedPreferences("playback", MODE_PRIVATE)
+        val uri = prefs.getString("last-uri", null)?.let(Uri::parse)
+        if (uri != null) {
+            play(SavedVideo(uri, prefs.getString("last-name", null) ?: getString(R.string.player),
+                prefs.getString("last-mime", null) ?: "video/mp4"))
+        } else pickFile()
+    }
+
+    private fun play(item: SavedVideo, queue: List<SavedVideo> = listOf(item)) {
+        val index = queue.indexOfFirst { it.uri == item.uri }.coerceAtLeast(0)
+        startActivity(PlayerActivity.intent(this, queue, index))
     }
 }

@@ -10,6 +10,12 @@
         android:theme="@style/Theme.VideoSaver"
         android:usesCleartextTraffic="true">
         <activity
+            android:name=".PlayerActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout"
+            android:exported="false"
+            android:supportsPictureInPicture="true"
+            android:theme="@style/Theme.VideoSaver.Player" />
+        <activity
             android:name=".MainActivity"
             android:exported="true"
             android:launchMode="singleTop"

@@ -22,66 +22,102 @@ internal sealed interface DownloadState {
     data class Error(val message: Int, val code: Int? = null) : DownloadState
 }
 
+internal data class DownloadSelection(
+    val options: DownloadOptions,
+    val videoIndex: Int = 0,
+    val audioMode: Boolean = options.videos.isEmpty(),
+) {
+    val choice: DownloadChoice?
+        get() = if (audioMode) options.audio else options.videos.getOrNull(videoIndex)
+}
+
 internal class DownloadViewModel(application: Application) : AndroidViewModel(application) {
     private val downloader = VideoDownload(application)
     private val mutableState = MutableLiveData<DownloadState>(DownloadState.Ready)
+    private val mutableSelection = MutableLiveData<DownloadSelection?>(null)
     val state: LiveData<DownloadState> = mutableState
+    val selection: LiveData<DownloadSelection?> = mutableSelection
 
-    private val busy: Boolean
+    val busy: Boolean
         get() = mutableState.value is DownloadState.Resolving ||
-            mutableState.value is DownloadState.Downloading ||
-            mutableState.value is DownloadState.Saving
+            mutableState.value is DownloadState.Downloading || mutableState.value is DownloadState.Saving
 
     fun linkChanged() {
-        if (!busy) mutableState.value = DownloadState.Ready
+        if (busy) return
+        mutableSelection.value = null
+        mutableState.value = DownloadState.Ready
     }
 
     fun invalidLink() {
         if (!busy) mutableState.value = DownloadState.Error(R.string.error_link)
     }
 
-    fun download(input: CharSequence) {
+    fun selectAudio(audio: Boolean) {
+        val current = mutableSelection.value ?: return
+        if (busy || (audio && current.options.audio == null) ||
+            (!audio && current.options.videos.isEmpty())) return
+        mutableSelection.value = current.copy(audioMode = audio)
+    }
+
+    fun selectVideo(index: Int) {
+        val current = mutableSelection.value ?: return
+        if (!busy && index in current.options.videos.indices) {
+            mutableSelection.value = current.copy(videoIndex = index, audioMode = false)
+        }
+    }
+
+    fun analyze(input: CharSequence) {
         if (busy) return
         val url = VideoLink.fromText(input)?.let(VideoLink::asUrl)
         if (url == null) {
             invalidLink()
             return
         }
+        mutableSelection.value = null
+        mutableState.value = DownloadState.Resolving
+        viewModelScope.launch {
+            mutableState.value = perform {
+                val options = withContext(Dispatchers.IO) { downloader.inspect(url) }
+                mutableSelection.value = DownloadSelection(options)
+                DownloadState.Ready
+            }
+        }
+    }
 
+    fun save() {
+        val selected = mutableSelection.value ?: return
+        val choice = selected.choice ?: return
+        if (busy) return
         mutableState.value = DownloadState.Downloading(null)
         viewModelScope.launch {
-            val result = withContext(Dispatchers.IO) {
-                try {
-                    val video = downloader.save(url,
-                        resolving = {
-                            withContext(Dispatchers.Main) {
-                                mutableState.value = DownloadState.Resolving
-                            }
-                        },
+            mutableState.value = perform {
+                val result = withContext(Dispatchers.IO) {
+                    downloader.save(selected.options, choice,
                         update = { percent ->
                             withContext(Dispatchers.Main) {
                                 mutableState.value = DownloadState.Downloading(percent)
                             }
                         },
                         saving = {
-                            withContext(Dispatchers.Main) {
-                                mutableState.value = DownloadState.Saving
-                            }
+                            withContext(Dispatchers.Main) { mutableState.value = DownloadState.Saving }
                         },
                     )
-                    DownloadState.Complete(video)
-                } catch (error: DownloadException) {
-                    DownloadState.Error(error.messageId, error.code)
-                } catch (_: SocketTimeoutException) {
-                    DownloadState.Error(R.string.error_timeout)
-                } catch (_: SecurityException) {
-                    DownloadState.Error(R.string.error_gallery)
-                } catch (error: IOException) {
-                    val noSpace = (error.cause as? ErrnoException)?.errno == OsConstants.ENOSPC
-                    DownloadState.Error(if (noSpace) R.string.error_space else R.string.error_io)
                 }
+                DownloadState.Complete(result)
             }
-            mutableState.value = result
         }
+    }
+
+    private suspend fun perform(action: suspend () -> DownloadState): DownloadState = try {
+        action()
+    } catch (error: DownloadException) {
+        DownloadState.Error(error.messageId, error.code)
+    } catch (_: SocketTimeoutException) {
+        DownloadState.Error(R.string.error_timeout)
+    } catch (_: SecurityException) {
+        DownloadState.Error(R.string.error_gallery)
+    } catch (error: IOException) {
+        val noSpace = (error.cause as? ErrnoException)?.errno == OsConstants.ENOSPC
+        DownloadState.Error(if (noSpace) R.string.error_space else R.string.error_io)
     }
 }

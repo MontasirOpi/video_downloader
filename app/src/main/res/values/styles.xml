@@ -1,15 +1,21 @@
 <resources>
-    <color name="surface">#F0F5F1</color>
-    <color name="ink">#142820</color>
-    <color name="muted">#4A6256</color>
-    <color name="accent">#145B43</color>
-    <color name="accent_soft">#E2F2E9</color>
-    <color name="outline">#CBDAD0</color>
+    <color name="surface">#F7F5EF</color>
+    <color name="ink">#202927</color>
+    <color name="muted">#59665F</color>
+    <color name="accent">#26483E</color>
+    <color name="accent_soft">#E5ECE1</color>
+    <color name="outline">#DFE2D9</color>
+    <color name="paper">#FFFDF8</color>
+    <color name="amber">#F3C67A</color>
+    <color name="dock">#202B27</color>
+    <color name="dock_pill">#3A4A43</color>
+    <color name="dock_muted">#D1DDD6</color>
     <color name="error">#922C25</color>
     <color name="error_soft">#FDF0ED</color>
+    <color name="player">#121A19</color>
 
     <style name="Theme.VideoSaver" parent="android:style/Theme.Material.Light.NoActionBar">
-        <item name="android:fontFamily">sans</item>
+        <item name="android:fontFamily">sans-serif</item>
         <item name="android:colorAccent">@color/accent</item>
         <item name="android:windowLightStatusBar">true</item>
         <item name="android:windowLightNavigationBar">true</item>
@@ -17,15 +23,43 @@
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:enforceNavigationBarContrast">false</item>
+        <item name="android:forceDarkAllowed">false</item>
+    </style>
+
+    <style name="Theme.VideoSaver.Player" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:colorAccent">@color/amber</item>
+        <item name="android:windowBackground">@color/player</item>
+        <item name="android:statusBarColor">@color/player</item>
+        <item name="android:navigationBarColor">@color/player</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
     </style>
 
     <style name="VideoSaverButton" parent="android:style/Widget.Material.Button">
-        <item name="android:minHeight">52dp</item>
+        <item name="android:minHeight">48dp</item>
         <item name="android:minWidth">0dp</item>
         <item name="android:textAllCaps">false</item>
-        <item name="android:textSize">16sp</item>
+        <item name="android:textSize">14sp</item>
         <item name="android:fontFamily">sans-serif-medium</item>
-        <item name="android:paddingStart">16dp</item>
-        <item name="android:paddingEnd">16dp</item>
+        <item name="android:paddingStart">14dp</item>
+        <item name="android:paddingEnd">14dp</item>
+    </style>
+
+    <style name="VideoSaverDockButton" parent="VideoSaverButton">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:minHeight">47dp</item>
+        <item name="android:paddingStart">2dp</item>
+        <item name="android:paddingEnd">2dp</item>
+        <item name="android:textSize">13sp</item>
+        <item name="android:textColor">@color/dock_muted</item>
+        <item name="android:background">@drawable/dock_item</item>
+    </style>
+
+    <style name="VideoSaverChip" parent="VideoSaverButton">
+        <item name="android:minHeight">44dp</item>
+        <item name="android:background">@drawable/chip</item>
+        <item name="android:textColor">@color/ink</item>
     </style>
 </resources>
