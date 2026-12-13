@@ -124,7 +124,6 @@ class MainActivity : ComponentActivity() {
         model.selection.observe(this) { renderSelection() }
         filter = savedInstanceState?.getString("filter")?.let(LibraryFilter::valueOf) ?: LibraryFilter.ALL
         showPage(savedInstanceState?.getBoolean("library") ?: false)
-        if (savedInstanceState == null) receiveShare(intent)
     }
 
     override fun onRestoreInstanceState(savedInstanceState: Bundle) {
@@ -141,21 +140,6 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         loadLibrary()
-    }
-
-    override fun onNewIntent(intent: Intent) {
-        super.onNewIntent(intent)
-        setIntent(intent)
-        receiveShare(intent)
-    }
-
-    private fun receiveShare(intent: Intent) {
-        if (intent.action != Intent.ACTION_SEND) return
-        val clip = intent.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)
-        val link = VideoLink.fromText(intent.getCharSequenceExtra(Intent.EXTRA_TEXT))
-            ?: VideoLink.fromText(clip?.text ?: clip?.uri?.toString())
-        showPage(false)
-        if (link == null) model.invalidLink() else fillLink(link)
     }
 
     private fun pasteLink() {

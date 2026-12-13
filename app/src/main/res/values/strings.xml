@@ -89,4 +89,16 @@
     <string name="fullscreen">Fullscreen</string>
     <string name="play_pause">Play or pause</string>
     <string name="licenses">Icon credits</string>
+    <string name="share_options">Download options</string>
+    <string name="quality">Video quality</string>
+    <string name="close_sheet">Close</string>
+    <string name="notification_note">Allow notifications to know when your download finishes.</string>
+    <string name="no_notifications">Downloading in the background. Notifications are off.</string>
+    <string name="start_failure">Couldn’t start the download. Try again.</string>
+    <string name="active_channel">Download progress</string>
+    <string name="results_channel">Completed and failed downloads</string>
+    <string name="active_count">Downloading %1$d files</string>
+    <string name="video_done">Video download complete</string>
+    <string name="audio_done">Audio download complete</string>
+    <string name="transfer_timeout">Android paused background transfers. Share the link again to retry.</string>
 </resources>

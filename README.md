@@ -4,8 +4,8 @@ VideoSaver is a Kotlin Android app for saving and playing media. It requires And
 
 ## Download and play
 
-1. Share a link to VideoSaver, or paste it on the Home screen.
-2. Tap **Download**. Choose an available video resolution or **Audio only**, then download.
+1. In another app, share a video link to **VideoSaver**. The bottom sheet automatically loads the available qualities. Select a resolution or **Audio only** and tap the download button. The sheet closes and a foreground data sync service continues the download. Allow notifications to see progress, failures and completion. Tap a completed download to play it.
+2. For a pasted link, open **Home**, paste the link, and tap **Download** to see available options.
 3. Open the file from **Library**. Videos also appear under **Movies / VideoSaver** and audio under **Music / VideoSaver**.
 4. Use the **Open file** folder icon to play a video or audio file already on your device.
 

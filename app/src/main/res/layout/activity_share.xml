@@ -1,0 +1,47 @@
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:background="@drawable/sheet" android:overScrollMode="ifContentScrolls">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="vertical" android:paddingHorizontal="22dp" android:paddingBottom="24dp">
+        <FrameLayout android:id="@+id/grip" android:layout_width="match_parent" android:layout_height="28dp">
+            <View android:layout_width="40dp" android:layout_height="5dp" android:layout_gravity="center"
+                android:background="@drawable/handle"/>
+        </FrameLayout>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical">
+            <ImageView android:layout_width="32dp" android:layout_height="32dp" android:src="@drawable/ic_video_saver"
+                android:importantForAccessibility="no"/>
+            <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+                android:layout_marginHorizontal="10dp" android:text="@string/app_name" android:textStyle="bold"
+                android:textColor="@color/ink" android:textSize="21sp"/>
+            <ImageButton android:id="@+id/close" android:layout_width="46dp" android:layout_height="46dp"
+                android:background="@drawable/secondary_button" android:src="@drawable/ic_close"
+                android:contentDescription="@string/close_sheet"/>
+        </LinearLayout>
+        <TextView android:id="@+id/title" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="18dp" android:textColor="@color/ink" android:textStyle="bold" android:textSize="18sp"
+            android:maxLines="2" android:ellipsize="end" android:accessibilityLiveRegion="polite"/>
+        <TextView android:id="@+id/source" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="4dp" android:textSize="14sp" android:textColor="@color/muted"/>
+        <ProgressBar android:id="@+id/loading" style="@android:style/Widget.Material.ProgressBar.Horizontal"
+            android:layout_width="match_parent" android:layout_height="wrap_content" android:indeterminate="true"
+            android:layout_marginVertical="20dp"/>
+        <LinearLayout android:id="@+id/options" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="vertical" android:visibility="gone">
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginVertical="16dp">
+                <Button android:id="@+id/video" style="@style/VideoSaverChip" android:layout_width="0dp" android:layout_weight="1"
+                    android:layout_height="wrap_content" android:text="@string/video" android:layout_marginEnd="6dp"/>
+                <Button android:id="@+id/audio" style="@style/VideoSaverChip" android:layout_width="0dp" android:layout_weight="1"
+                    android:layout_height="wrap_content" android:text="@string/audio_only"/>
+            </LinearLayout>
+            <TextView android:id="@+id/quality_label" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:text="@string/quality" android:textColor="@color/muted" android:textSize="13sp"/>
+            <RadioGroup android:id="@+id/qualities" android:layout_width="match_parent" android:layout_height="wrap_content"/>
+            <TextView android:id="@+id/note" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="8dp" android:textColor="@color/muted" android:textSize="13sp" android:visibility="gone"
+                android:text="@string/notification_note"/>
+        </LinearLayout>
+        <Button android:id="@+id/save" style="@style/VideoSaverButton" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:layout_marginTop="15dp" android:background="@drawable/primary_button"
+            android:textColor="#FFFFFF" android:visibility="gone"/>
+    </LinearLayout>
+</ScrollView>
